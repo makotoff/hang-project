@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>HANG PROJECT</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --orange: #FC4C02;
+            --orange-light: #FF6B35;
+            --bg: #F5F5F0;
+            --white: #FFFFFF;
+            --black: #1A1A1A;
+            --gray: #6B6B6B;
+            --gray-light: #E8E8E3;
+            --gray-border: #D4D4CE;
+            --green: #2ECC71;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
+            --shadow-md: 0 4px 16px rgba(0,0,0,0.12);
+            --shadow-lg: 0 8px 32px rgba(0,0,0,0.16);
+            --radius: 16px;
+            --radius-sm: 10px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            font-family: 'DM Sans', sans-serif;
+            background: var(--bg);
+            color: var(--black);
+            overflow: hidden;
+        }
+
+        /* ===== LAYOUT ===== */
+        #app {
+            display: flex;
+            flex-direction: column;
+            height: 100dvh;
+        }
+
+        /* ===== HEADER ===== */
+        #header {
+            background: var(--white);
+            padding: 12px 20px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--gray-border);
+            flex-shrink: 0;
+            position: relative;
+            z-index: 100;
+        }
+
+        .logo {
+            font-family: 'Barlow Condensed', sans-serif;
+            font-weight: 800;
+            font-size: 1.5rem;
+            letter-spacing: 1px;
+            color: var(--black);
+        }
+
+        .logo span {
+            color: var(--orange);
+        }
+
+        #gps-pill {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--bg);
+            border: 1px solid var(--gray-border);
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 0.72rem;
+            font-weight: 500;
+            color: var(--gray);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        #gps-pill:active { transform: scale(0.96); }
+
+        .gps-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--gray-border);
+            flex-shrink: 0;
+        }
+
+        .gps-dot.active {
+            background: var(--green);
+            animation: pulse-dot 2s infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(46,204,113,0.4); }
+            50% { box-shadow: 0 0 0 4px rgba(46,204,113,0); }
+        }
+
+        /* ===== MAP ===== */
+        #map-wrap {
+            flex: 1;
+            position: relative;
+            min-height: 0;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 地図上のFABボタン */
+        #fab-scan {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            z-index: 500;
+            background: var(--white);
+            border: none;
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--black);
+            box-shadow: var(--shadow-md);
+            cursor: pointer;
+            transition: all 0.18s;
+        }
+
+        #fab-scan:active { transform: scale(0.95); box-shadow: var(--shadow-sm); }
+
+        #fab-scan .scan-icon {
+            font-size: 1rem;
+        }
+
+        /* スポット数バッジ */
+        #spot-badge {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            z-index: 500;
+            background: var(--orange);
+            color: white;
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            font-family: 'Barlow Condensed', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            box-shadow: var(--shadow-md);
+            line-height: 1;
+        }
+
+        #spot-badge small {
+            display: block;
+            font-size: 0.65rem;
+            font-family: 'DM Sans', sans-serif;
+            font-weight: 500;
+            opacity: 0.85;
+            margin-top: 1px;
+        }
+
+        /* ===== 下部パネル ===== */
+        #bottom {
+            background: var(--white);
+            border-top: 1px solid var(--gray-border);
+            padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+            flex-shrink: 0;
+        }
+
+        /* ローディングバー */
+        #progress {
+            height: 3px;
+            background: var(--gray-light);
+            border-radius: 2px;
+            margin-bottom: 14px;
+            overflow: hidden;
+        }
+
+        #progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--orange), var(--orange-light));
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+
+        /* ボタングリッド */
+        #btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+        }
+
+        .action-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 15px 12px;
+            border-radius: var(--radius-sm);
+            border: none;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.18s;
+            letter-spacing: 0.2px;
+        }
+
+        .action-btn:active { transform: scale(0.97); }
+
+        .btn-primary {
+            background: var(--orange);
+            color: white;
+            box-shadow: 0 4px 12px rgba(252, 76, 2, 0.3);
+        }
+
+        .btn-primary:active { box-shadow: 0 2px 6px rgba(252, 76, 2, 0.2); }
+
+        .btn-secondary {
+            background: var(--bg);
+            color: var(--black);
+            border: 1px solid var(--gray-border);
+        }
+
+        .btn-add-active {
+            background: var(--black);
+            color: white;
+            border-color: var(--black);
+        }
+
+        .btn-icon { font-size: 1.1rem; }
+
+        /* ===== モーダル ===== */
+        #modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: flex-end;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+
+        #modal-overlay.open { display: flex; }
+
+        #modal {
+            background: var(--white);
+            border-radius: var(--radius) var(--radius) 0 0;
+            padding: 8px 20px calc(24px + env(safe-area-inset-bottom));
+            width: 100%;
+            max-width: 480px;
+            box-shadow: var(--shadow-lg);
+            animation: slide-up 0.25s ease;
+        }
+
+        @keyframes slide-up {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        .modal-handle {
+            width: 36px;
+            height: 4px;
+            background: var(--gray-border);
+            border-radius: 2px;
+            margin: 0 auto 20px;
+        }
+
+        .modal-title {
+            font-family: 'Barlow Condensed', sans-serif;
+            font-size: 1.3rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+
+        .modal-coords {
+            font-size: 0.72rem;
+            color: var(--gray);
+            margin-bottom: 20px;
+        }
+
+        .field-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--gray);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 6px;
+            margin-top: 16px;
+        }
+
+        .field-label:first-of-type { margin-top: 0; }
+
+        .field-input {
+            width: 100%;
+            background: var(--bg);
+            border: 1.5px solid var(--gray-border);
+            border-radius: var(--radius-sm);
+            padding: 13px 14px;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.95rem;
+            color: var(--black);
+            outline: none;
+            transition: border-color 0.15s;
+            appearance: none;
+            -webkit-appearance: none;
+        }
+
+        .field-input:focus { border-color: var(--orange); }
+
+        /* タイプ選択チップ */
+        #type-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .chip {
+            padding: 8px 14px;
+            border-radius: 999px;
+            border: 1.5px solid var(--gray-border);
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            background: var(--white);
+            color: var(--gray);
+        }
+
+        .chip.selected {
+            background: var(--orange);
+            border-color: var(--orange);
+            color: white;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .modal-actions .action-btn { flex: 1; }
+
+        /* ===== トースト ===== */
+        #toast {
+            position: fixed;
+            bottom: calc(130px + env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            background: var(--black);
+            color: white;
+            padding: 11px 18px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            z-index: 2000;
+            opacity: 0;
+            transition: opacity 0.25s, transform 0.25s;
+            white-space: nowrap;
+            max-width: 88vw;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* 地図上の追加モードオーバーレイ */
+        #add-hint {
+            position: absolute;
+            top: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 500;
+            background: var(--black);
+            color: white;
+            border-radius: 999px;
+            padding: 10px 18px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: none;
+            gap: 7px;
+            align-items: center;
+            white-space: nowrap;
+            box-shadow: var(--shadow-md);
+        }
+
+        #add-hint.visible { display: flex; }
+
+        /* Leaflet popup カスタム */
+        .leaflet-popup-content-wrapper {
+            border-radius: var(--radius-sm) !important;
+            box-shadow: var(--shadow-lg) !important;
+            border: none !important;
+            padding: 0 !important;
+            overflow: hidden;
+        }
+
+        .leaflet-popup-content {
+            margin: 0 !important;
+            width: auto !important;
+            min-width: 200px;
+        }
+
+        .leaflet-popup-tip-container { display: none; }
+
+        .pop-inner {
+            padding: 14px 16px;
+        }
+
+        .pop-tag {
+            display: inline-block;
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            margin-bottom: 7px;
+        }
+
+        .pop-tag.osm { background: #EBF5FF; color: #2980B9; }
+        .pop-tag.user { background: #EAFAF1; color: #27AE60; }
+
+        .pop-name {
+            font-family: 'Barlow Condensed', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--black);
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+
+        .pop-type {
+            font-size: 0.78rem;
+            color: var(--gray);
+            margin-bottom: 6px;
+        }
+
+        .pop-dist {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--orange);
+            margin-top: 6px;
+        }
+
+        .pop-note {
+            font-size: 0.78rem;
+            color: var(--gray);
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--gray-border);
+            line-height: 1.5;
+        }
+
+        .pop-del {
+            display: block;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid var(--gray-border);
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #E74C3C;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .pop-equip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 8px;
+        }
+
+        .equip-chip {
+            background: var(--bg);
+            border: 1px solid var(--gray-border);
+            border-radius: 4px;
+            padding: 3px 7px;
+            font-size: 0.7rem;
+            color: var(--black);
+            font-weight: 500;
+        }
+
+        .leaflet-control-zoom {
+            border: none !important;
+            box-shadow: var(--shadow-md) !important;
+        }
+
+        .leaflet-control-zoom a {
+            border-radius: var(--radius-sm) !important;
+            border: none !important;
+            color: var(--black) !important;
+            font-size: 1.1rem !important;
+            width: 36px !important;
+            height: 36px !important;
+            line-height: 36px !important;
+        }
+
+        /* ===== カメラ・写真 ===== */
+        #photo-preview-wrap {
+            position: relative;
+            background: var(--bg);
+            border: 2px dashed var(--gray-border);
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+        #photo-preview-wrap:hover { border-color: var(--orange); }
+        #photo-preview-wrap:active { transform: scale(0.98); }
+
+        #photo-preview {
+            width: 100%;
+            height: 140px;
+            object-fit: cover;
+            display: none;
+        }
+        #photo-preview.visible { display: block; }
+
+        #photo-placeholder {
+            height: 140px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: var(--gray);
+        }
+        #photo-placeholder.hidden { display: none; }
+
+        .photo-icon { font-size: 2rem; }
+        .photo-hint { font-size: 0.78rem; font-weight: 600; }
+        .photo-hint-sub { font-size: 0.68rem; color: var(--gray); }
+        #photo-input { display: none; }
+
+        /* ===== スペックグリッド ===== */
+        .spec-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 4px;
+        }
+
+        .spec-block .field-label { margin-top: 0; margin-bottom: 6px; }
+
+        .spec-chips {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .spec-chip {
+            padding: 6px 10px;
+            border-radius: 999px;
+            border: 1.5px solid var(--gray-border);
+            font-size: 0.76rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.12s;
+            background: var(--white);
+            color: var(--gray);
+        }
+        .spec-chip.selected {
+            background: var(--orange);
+            border-color: var(--orange);
+            color: white;
+        }
+        .spec-chip:active { transform: scale(0.95); }
+
+        /* ===== チェックボックス行 ===== */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            background: var(--bg);
+            border-radius: var(--radius-sm);
+            border: 1.5px solid var(--gray-border);
+            cursor: pointer;
+        }
+        .toggle-label { font-size: 0.85rem; font-weight: 600; color: var(--black); }
+        .toggle-sub   { font-size: 0.7rem; color: var(--gray); margin-top: 1px; }
+
+        /* iOS風トグル */
+        .toggle-switch {
+            position: relative;
+            width: 44px;
+            height: 26px;
+            flex-shrink: 0;
+        }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .toggle-slider {
+            position: absolute;
+            inset: 0;
+            background: var(--gray-border);
+            border-radius: 26px;
+            transition: background 0.2s;
+            cursor: pointer;
+        }
+        .toggle-slider:before {
+            content: '';
+            position: absolute;
+            width: 20px; height: 20px;
+            border-radius: 50%;
+            background: white;
+            top: 3px; left: 3px;
+            transition: transform 0.2s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+        .toggle-switch input:checked + .toggle-slider { background: var(--orange); }
+        .toggle-switch input:checked + .toggle-slider:before { transform: translateX(18px); }
+
+        /* ===== モーダルスクロール ===== */
+        #modal {
+            max-height: 90svh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* ===== タイマー ===== */
+        #timer-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            background: var(--bg);
+            border-radius: var(--radius-sm);
+            margin-bottom: 10px;
+        }
+        #timer-display {
+            font-family: 'Barlow Condensed', sans-serif;
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--black);
+            letter-spacing: 2px;
+            line-height: 1;
+            min-width: 80px;
+        }
+        #timer-display.running { color: var(--orange); }
+        #timer-btns { display: flex; gap: 6px; flex: 1; }
+        .timer-btn {
+            flex: 1;
+            padding: 9px 6px;
+            border-radius: var(--radius-sm);
+            border: 1.5px solid var(--gray-border);
+            background: var(--white);
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .timer-btn:active { transform: scale(0.96); }
+        .timer-btn.t-start { border-color: var(--orange); color: var(--orange); }
+        .timer-btn.t-start:hover { background: var(--orange); color: white; }
+        .timer-btn.t-stop  { border-color: #E74C3C; color: #E74C3C; }
+        .timer-btn.t-stop:hover  { background: #E74C3C; color: white; }
+        .timer-btn:disabled { opacity: 0.3; cursor: not-allowed; transform: none !important; }
+
+        /* ===== 選択スポットバー ===== */
+        #active-spot-bar {
+            display: none;
+            background: #FFF5F0;
+            border-bottom: 1px solid rgba(252,76,2,0.15);
+            padding: 8px 16px;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        #active-spot-bar.visible { display: flex; }
+        .active-label {
+            font-size: 0.62rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--orange);
+            margin-bottom: 1px;
+        }
+        .active-name {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--black);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .clear-btn {
+            margin-left: auto;
+            background: none;
+            border: none;
+            color: var(--gray);
+            font-size: 0.8rem;
+            cursor: pointer;
+            flex-shrink: 0;
+            padding: 4px 6px;
+        }
+
+        /* ===== ポップアップ内写真 ===== */
+        .pop-photo {
+            width: 100%;
+            height: 120px;
+            object-fit: cover;
+            border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+        }
+        .pop-select-btn {
+            display: block;
+            width: 100%;
+            margin-top: 10px;
+            padding: 9px;
+            border-radius: var(--radius-sm);
+            border: none;
+            background: var(--orange);
+            color: white;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .pop-spec-row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-top: 6px;
+        }
+        .pop-spec-tag {
+            font-size: 0.68rem;
+            background: var(--bg);
+            border: 1px solid var(--gray-border);
+            border-radius: 4px;
+            padding: 2px 7px;
+            color: var(--black);
+            font-weight: 500;
+        }
+        .pop-log-count {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--orange);
+            margin-top: 6px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <!-- ヘッダー -->
+    <div id="header">
+        <div class="logo">HANG<span> PROJECT</span></div>
+        <div id="gps-pill" onclick="locateMe()">
+            <div class="gps-dot" id="gps-dot"></div>
+            <span id="gps-label">現在地を取得</span>
+        </div>
+    </div>
+
+    <!-- 選択スポットバー -->
+    <div id="active-spot-bar">
+        <div style="min-width:0;flex:1;">
+            <div class="active-label">タイマー連携中</div>
+            <div class="active-name" id="active-spot-name">—</div>
+        </div>
+        <button class="clear-btn" onclick="clearActiveSpot()">✕ 解除</button>
+    </div>
+
+    <!-- 地図エリア -->
+    <div id="map-wrap">
+        <div id="map"></div>
+
+        <div id="spot-badge">
+            <span id="cnt">0</span>
+            <small>スポット</small>
+        </div>
+
+        <button id="fab-scan" onclick="searchNearby()">
+            <span class="scan-icon">🔍</span>
+            周辺をスキャン
+        </button>
+
+        <div id="add-hint">📍 地図をタップしてスポットを登録</div>
+    </div>
+
+    <!-- 下部ボタン -->
+    <div id="bottom">
+        <div id="progress"><div id="progress-bar"></div></div>
+
+        <!-- タイマー -->
+        <div id="timer-bar">
+            <div id="timer-display">00:00</div>
+            <div id="timer-btns">
+                <button class="timer-btn t-start" id="btn-start" onclick="timerStart()">▶ 開始</button>
+                <button class="timer-btn t-stop"  id="btn-stop"  onclick="timerStop()" disabled>■ 停止・保存</button>
+            </div>
+        </div>
+
+        <div id="btn-grid">
+            <button class="action-btn btn-primary" onclick="locateMe()">
+                <span class="btn-icon">◎</span> 現在地へ
+            </button>
+            <button class="action-btn btn-secondary" id="filter-btn" onclick="toggleBarFilter()">
+                <span class="btn-icon">🏋️</span> 鉄棒のみ
+            </button>
+            <button class="action-btn btn-secondary" id="add-btn" onclick="openRegisterModal()">
+                <span class="btn-icon">📍</span> 現地で登録
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- 登録モーダル -->
+<div id="modal-overlay">
+  <div id="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">スポットを登録</div>
+    <div class="modal-coords" id="modal-coords">📍 GPS取得中...</div>
+
+    <!-- 写真撮影 -->
+    <div class="field-label">写真</div>
+    <div id="photo-preview-wrap" onclick="document.getElementById('photo-input').click()">
+      <img id="photo-preview" alt="プレビュー">
+      <div id="photo-placeholder">
+        <div class="photo-icon">📷</div>
+        <div class="photo-hint">タップして撮影 / 選択</div>
+        <div class="photo-hint-sub">カメラ・ライブラリから選べます</div>
+      </div>
+    </div>
+    <input type="file" id="photo-input" accept="image/*" capture="environment" onchange="onPhotoSelected(this)">
+
+    <!-- スポット名 -->
+    <div class="field-label">スポット名 *</div>
+    <input class="field-input" type="text" id="m-name" placeholder="例：〇〇公園の鉄棒">
+
+    <!-- ジャンル -->
+    <div class="field-label">種別</div>
+    <div class="spec-chips" id="g-genre">
+      <button class="spec-chip selected" data-val="単独鉄棒">🏋️ 単独鉄棒</button>
+      <button class="spec-chip" data-val="連結鉄棒">連結鉄棒</button>
+      <button class="spec-chip" data-val="平行棒">平行棒</button>
+      <button class="spec-chip" data-val="雲梯">雲梯</button>
+      <button class="spec-chip" data-val="その他">その他</button>
+    </div>
+
+    <!-- スペック2列 -->
+    <div class="spec-grid" style="margin-top:14px;">
+      <div class="spec-block">
+        <div class="field-label">棒の高さ</div>
+        <div class="spec-chips" id="g-height">
+          <button class="spec-chip" data-val="高">高</button>
+          <button class="spec-chip selected" data-val="中">中</button>
+          <button class="spec-chip" data-val="低">低</button>
+        </div>
+      </div>
+      <div class="spec-block">
+        <div class="field-label">グリップ</div>
+        <div class="spec-chips" id="g-thickness">
+          <button class="spec-chip" data-val="太">太</button>
+          <button class="spec-chip selected" data-val="普">普</button>
+          <button class="spec-chip" data-val="細">細</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field-label">地面素材</div>
+    <div class="spec-chips" id="g-ground">
+      <button class="spec-chip selected" data-val="ラバー">ラバー</button>
+      <button class="spec-chip" data-val="砂・土">砂・土</button>
+      <button class="spec-chip" data-val="芝">芝</button>
+      <button class="spec-chip" data-val="コンクリート">コンクリ</button>
+    </div>
+
+    <!-- トグル -->
+    <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
+      <label class="toggle-row">
+        <div>
+          <div class="toggle-label">🌙 夜間照明あり</div>
+          <div class="toggle-sub">街灯・照明が近くにある</div>
+        </div>
+        <div class="toggle-switch">
+          <input type="checkbox" id="f-lighting">
+          <span class="toggle-slider"></span>
+        </div>
+      </label>
+      <label class="toggle-row">
+        <div>
+          <div class="toggle-label">🅿️ 駐車場あり</div>
+          <div class="toggle-sub">車でアクセス可能</div>
+        </div>
+        <div class="toggle-switch">
+          <input type="checkbox" id="f-parking">
+          <span class="toggle-slider"></span>
+        </div>
+      </label>
+    </div>
+
+    <!-- メモ -->
+    <div class="field-label" style="margin-top:14px;">メモ（任意）</div>
+    <textarea class="field-input" id="m-note" rows="2"
+      placeholder="アクセス方法・状態・おすすめポイントなど" style="resize:none;"></textarea>
+
+    <div class="modal-actions">
+      <button class="action-btn btn-primary" onclick="saveSpot()">📍 登録する</button>
+      <button class="action-btn btn-secondary" onclick="closeModal()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+
+// ============================================================
+// HANG PROJECT — デモ版
+// localStorage でスポット（写真込み）＋ハングログを管理
+// ============================================================
+
+const STORE_KEY  = 'hang_spots_v1';
+const LOG_KEY    = 'hang_logs_v1';
+let _pendingLatLng = null;
+let _pendingPhotoB64 = null;
+let _activeSpotId  = null;
+let _timerID = null, _timerStart = null, _timerElapsed = 0;
+
+/* ─── localStorage ヘルパー ─── */
+function loadSpots() {
+  return JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+}
+function saveSpots(arr) {
+  localStorage.setItem(STORE_KEY, JSON.stringify(arr));
+}
+function loadLogs() {
+  return JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+}
+function saveLogs(arr) {
+  localStorage.setItem(LOG_KEY, JSON.stringify(arr));
+}
+
+/* ─── 写真選択 ─── */
+function onPhotoSelected(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    // リサイズして容量削減
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const MAX = 800;
+      const ratio = Math.min(MAX / img.width, MAX / img.height, 1);
+      canvas.width  = img.width  * ratio;
+      canvas.height = img.height * ratio;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      _pendingPhotoB64 = canvas.toDataURL('image/jpeg', 0.75);
+
+      document.getElementById('photo-preview').src = _pendingPhotoB64;
+      document.getElementById('photo-preview').classList.add('visible');
+      document.getElementById('photo-placeholder').classList.add('hidden');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ─── モーダルを開く ─── */
+function openRegisterModal() {
+  // GPS取得
+  _pendingPhotoB64 = null;
+  document.getElementById('photo-preview').classList.remove('visible');
+  document.getElementById('photo-placeholder').classList.remove('hidden');
+  document.getElementById('photo-input').value = '';
+  document.getElementById('m-name').value  = '';
+  document.getElementById('m-note').value  = '';
+  document.getElementById('f-lighting').checked = false;
+  document.getElementById('f-parking').checked  = false;
+  resetChips();
+
+  const coordEl = document.getElementById('modal-coords');
+  coordEl.textContent = '📍 GPS取得中...';
+
+  document.getElementById('modal-overlay').classList.add('open');
+
+  if (!navigator.geolocation) {
+    coordEl.textContent = '📍 GPS非対応 — 地図中心を使用';
+    const c = map.getCenter();
+    _pendingLatLng = { lat: c.lat, lng: c.lng };
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      _pendingLatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      coordEl.textContent = `📍 ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+    },
+    () => {
+      const c = map.getCenter();
+      _pendingLatLng = { lat: c.lat, lng: c.lng };
+      coordEl.textContent = `📍 ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (地図中心)`;
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+}
+
+/* ─── チップの排他選択 ─── */
+document.addEventListener('click', e => {
+  const chip = e.target.closest('.spec-chip');
+  if (!chip) return;
+  const group = chip.closest('.spec-chips');
+  if (!group) return;
+  group.querySelectorAll('.spec-chip').forEach(c => c.classList.remove('selected'));
+  chip.classList.add('selected');
+});
+
+function resetChips() {
+  // 各グループの最初のチップをデフォルト選択にリセット
+  ['g-genre','g-height','g-thickness','g-ground'].forEach(id => {
+    const group = document.getElementById(id);
+    if (!group) return;
+    group.querySelectorAll('.spec-chip').forEach((c,i) => {
+      c.classList.toggle('selected', i === 0);
+    });
+    // heightとthicknessは中央をデフォルトに
+    if (id === 'g-height' || id === 'g-thickness') {
+      group.querySelectorAll('.spec-chip').forEach((c,i) => {
+        c.classList.toggle('selected', i === 1);
+      });
+    }
+  });
+}
+
+function getChipVal(groupId) {
+  const el = document.querySelector('#' + groupId + ' .spec-chip.selected');
+  return el ? el.dataset.val : '';
+}
+
+/* ─── スポット保存 ─── */
+function saveSpot() {
+  const name = document.getElementById('m-name').value.trim();
+  if (!name) { toast('スポット名を入力してください'); return; }
+  if (!_pendingLatLng) { toast('GPS座標を取得中です...'); return; }
+
+  const spot = {
+    id:         'spot_' + Date.now(),
+    name,
+    lat:        _pendingLatLng.lat,
+    lng:        _pendingLatLng.lng,
+    photo:      _pendingPhotoB64 || null,
+    genre:      getChipVal('g-genre'),
+    specs: {
+      bar_height:      getChipVal('g-height'),
+      bar_thickness:   getChipVal('g-thickness'),
+      ground_material: getChipVal('g-ground'),
+    },
+    environment: {
+      night_lighting: document.getElementById('f-lighting').checked,
+      parking:        document.getElementById('f-parking').checked,
+    },
+    memo:       document.getElementById('m-note').value.trim(),
+    created_at: new Date().toISOString(),
+  };
+
+  const spots = loadSpots();
+  spots.push(spot);
+  saveSpots(spots);
+
+  closeModal();
+  renderUserSpots();
+  toast(`登録完了: ${name}`);
+  console.log('[Spot] saved:', spot.id, spot.name);
+}
+
+/* ─── ユーザー登録スポットを地図に描画 ─── */
+function renderUserSpots() {
+  // 既存ユーザースポットのマーカーを削除
+  allMarkers = allMarkers.filter(m => {
+    if (m.source === 'user_spot') {
+      map.removeLayer(m.marker);
+      return false;
+    }
+    return true;
+  });
+
+  const spots = loadSpots();
+  spots.forEach(spot => {
+    const logs      = loadLogs().filter(l => l.spot_id === spot.id);
+    const logCount  = logs.length;
+    const bestSec   = logs.length ? Math.max(...logs.map(l => l.seconds)) : 0;
+
+    // 成熟度カラー（ログ数に応じてオレンジが濃く）
+    const colors = ['#AAAAAA','#FC4C02','#FF6B35','#FF9900','#e8a000'];
+    const color  = colors[Math.min(logCount, colors.length - 1)];
+
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="position:relative;width:36px;height:44px;">
+        <div style="position:absolute;top:0;left:0;width:36px;height:36px;
+          background:${color};border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+          box-shadow:0 3px 10px rgba(0,0,0,0.3);"></div>
+        <span style="position:absolute;top:6px;left:0;width:36px;text-align:center;font-size:14px;z-index:1;">⭐</span>
+        ${logCount > 0 ? `<span style="position:absolute;top:-5px;right:-5px;background:${color};
+          color:white;border-radius:50%;width:17px;height:17px;display:flex;align-items:center;
+          justify-content:center;font-size:9px;font-weight:bold;border:2px solid white;">${logCount}</span>` : ''}
+      </div>`,
+      iconSize: [36, 44],
+      iconAnchor: [18, 44],
+      popupAnchor: [0, -46],
+    });
+
+    const marker = L.marker([spot.lat, spot.lng], { icon }).addTo(map);
+
+    const photoHtml = spot.photo
+      ? `<img src="${spot.photo}" class="pop-photo" alt="${spot.name}">`
+      : '';
+
+    const specTags = [
+      spot.specs?.bar_height      ? `高さ:${spot.specs.bar_height}` : '',
+      spot.specs?.bar_thickness   ? `太さ:${spot.specs.bar_thickness}` : '',
+      spot.specs?.ground_material ? spot.specs.ground_material : '',
+      spot.environment?.night_lighting ? '🌙照明あり' : '',
+      spot.environment?.parking        ? '🅿️駐車場' : '',
+    ].filter(Boolean);
+
+    marker.bindPopup(`
+      ${photoHtml}
+      <div class="pop-inner">
+        <span class="pop-tag user">⭐ 自分の登録</span>
+        <div class="pop-name">${spot.name}</div>
+        <div class="pop-type">${spot.genre ?? ''}</div>
+        <div class="pop-spec-row">
+          ${specTags.map(t => `<span class="pop-spec-tag">${t}</span>`).join('')}
+        </div>
+        ${spot.memo ? `<div class="pop-note">${spot.memo}</div>` : ''}
+        <div class="pop-log-count">
+          ログ: ${logCount}回 ${bestSec > 0 ? `/ 最長: ${bestSec}秒` : ''}
+        </div>
+        <button class="pop-select-btn" onclick="selectActiveSpot('${spot.id}','${spot.name.replace(/'/g,"\'")}')">
+          ▶ このスポットでタイマー開始
+        </button>
+        <span class="pop-del" onclick="deleteUserSpot('${spot.id}')">削除する</span>
+      </div>
+    `, { maxWidth: 240 });
+
+    allMarkers.push({ id: spot.id, marker, source: 'user_spot', has_bar: true });
+  });
+
+  updateCount();
+}
+
+/* ─── スポット削除 ─── */
+function deleteUserSpot(id) {
+  const spots = loadSpots().filter(s => s.id !== id);
+  saveSpots(spots);
+  renderUserSpots();
+  map.closePopup();
+  toast('スポットを削除しました');
+}
+
+/* ─── スポット選択（タイマー連携） ─── */
+function selectActiveSpot(id, name) {
+  _activeSpotId = id;
+  document.getElementById('active-spot-name').textContent = name;
+  document.getElementById('active-spot-bar').classList.add('visible');
+  map.closePopup();
+  toast(`「${name}」を選択 — タイマー開始！`);
+}
+
+function clearActiveSpot() {
+  _activeSpotId = null;
+  document.getElementById('active-spot-bar').classList.remove('visible');
+}
+
+/* ─── タイマー ─── */
+function _fmtTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return String(Math.floor(s / 60)).padStart(2,'0') + ':' + String(s % 60).padStart(2,'0');
+}
+
+function timerStart() {
+  if (_timerID) return;
+  _timerStart = Date.now() - _timerElapsed;
+  _timerID = setInterval(() => {
+    _timerElapsed = Date.now() - _timerStart;
+    document.getElementById('timer-display').textContent = _fmtTime(_timerElapsed);
+  }, 100);
+  document.getElementById('timer-display').classList.add('running');
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-stop').disabled  = false;
+}
+
+function timerStop() {
+  if (!_timerID) return;
+  clearInterval(_timerID);
+  _timerID = null;
+  document.getElementById('timer-display').classList.remove('running');
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled  = true;
+
+  const seconds = Math.round(_timerElapsed / 1000);
+  _timerElapsed = 0;
+  document.getElementById('timer-display').textContent = '00:00';
+
+  if (seconds < 1) { toast('記録なし（1秒未満）'); return; }
+
+  // ハングログ保存
+  const log = {
+    id:        'log_' + Date.now(),
+    spot_id:   _activeSpotId || null,
+    seconds,
+    logged_at: new Date().toISOString(),
+  };
+  const logs = loadLogs();
+  logs.push(log);
+  saveLogs(logs);
+
+  // スポットのマーカー更新
+  renderUserSpots();
+
+  const spotName = _activeSpotId
+    ? (loadSpots().find(s => s.id === _activeSpotId)?.name ?? _activeSpotId)
+    : '未選択';
+  toast(`ログ保存: ${seconds}秒 @ ${spotName}`);
+  console.log('[Timer] logged', seconds, 'sec, spot:', _activeSpotId);
+}
+
+/* ─── closeModal をオーバーライド ─── */
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  _pendingLatLng   = null;
+  _pendingPhotoB64 = null;
+}
+
+/* ─── 起動時にユーザースポット描画 ─── */
+const _origOnload = window.onload;
+window.onload = function() {
+  if (_origOnload) _origOnload.call(this);
+  // Leaflet初期化後に実行
+  setTimeout(() => {
+    renderUserSpots();
+    console.log('[HangProject] demo mode ready');
+  }, 300);
+};
+
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ===========================
+// 公式データ（v6: 291件 / 各自治体公式サイトより収集）
+// 収録自治体: 世田谷区・川崎市・稲城市・新宿区・台東区・日野市・
+//             足立区・板橋区・西東京市・多摩市・横浜市（中区・都筑区・港南区）
+// ===========================
+const ALL_PARKS = [{"name":"世田谷公園","addr":"池尻1-5-2","lat":35.6506,"lng":139.6812,"has_bar":true,"equipment":["背伸ばしベンチ×2","大人用鉄棒×1","ぶらさがり健康器×1","腹筋ベンチ×2","ひねり健康器×3"],"source":"setagaya_official","city":"世田谷区"},{"name":"羽根木公園","addr":"代田4-38-5","lat":35.6576,"lng":139.664,"has_bar":true,"equipment":["背伸ばしベンチ×3","大人用鉄棒×2","ぶらさがり健康器×2","腹筋ベンチ×2","ひねり健康器×5"],"source":"setagaya_official","city":"世田谷区"},{"name":"若林公園","addr":"若林4-34-2","lat":35.6469,"lng":139.6618,"has_bar":true,"equipment":["大人用鉄棒×2","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"経堂けやき公園","addr":"経堂3-22-10","lat":35.6436,"lng":139.6519,"has_bar":false,"equipment":["背伸ばしベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"小泉公園","addr":"駒沢2-42-12","lat":35.6469,"lng":139.672,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×2","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"こどものひろば公園","addr":"下馬2-31-11","lat":35.65,"lng":139.6756,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"駒繋公園","addr":"下馬4-28-1","lat":35.6452,"lng":139.6758,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"上馬北公園","addr":"上馬2-30-1","lat":35.6537,"lng":139.674,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"三軒茶屋公園","addr":"三軒茶屋2-27-1","lat":35.6446,"lng":139.6698,"has_bar":false,"equipment":[],"source":"setagaya_official","city":"世田谷区"},{"name":"下馬中央公園","addr":"下馬4-1-1","lat":35.6488,"lng":139.6773,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"せたがやみどり公園","addr":"世田谷1-11-2","lat":35.6524,"lng":139.6596,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"太子堂やまもも公園","addr":"太子堂2-20-1","lat":35.6504,"lng":139.6679,"has_bar":false,"equipment":["ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"鶴ヶ久保公園","addr":"野沢2-4-1","lat":35.6478,"lng":139.6764,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"南原公園","addr":"野沢3-2-1","lat":35.6452,"lng":139.6776,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"野沢公園","addr":"野沢3-19-1","lat":35.6425,"lng":139.6779,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"野沢二丁目公園","addr":"野沢2-26-2","lat":35.6462,"lng":139.6788,"has_bar":false,"equipment":["背伸ばしベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"子の神公園","addr":"下馬4-10-1","lat":35.647,"lng":139.6793,"has_bar":true,"equipment":["ぶらさがり健康器×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"南公園","addr":"経堂5-36-2","lat":35.6406,"lng":139.6494,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"山下公園","addr":"宮坂2-24-1","lat":35.6354,"lng":139.6492,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"若林もみじ公園","addr":"若林4-29-2","lat":35.645,"lng":139.6603,"has_bar":false,"equipment":["腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"209号線とうばん公園","addr":"下馬3-35-1","lat":35.6514,"lng":139.677,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"烏山川緑道（経堂）","addr":"経堂5-32","lat":35.6418,"lng":139.6508,"has_bar":true,"equipment":["大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"烏山川緑道（世田谷4）","addr":"世田谷4-24","lat":35.6516,"lng":139.6564,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"蛇崩川緑道（三軒茶屋）","addr":"三軒茶屋2-3","lat":35.6438,"lng":139.6692,"has_bar":false,"equipment":["背伸ばしベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"蛇崩川緑道（下馬）","addr":"下馬4-18","lat":35.6465,"lng":139.6762,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"弁天公園","addr":"桜丘5-42-1","lat":35.636,"lng":139.6536,"has_bar":false,"equipment":["ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"弦巻二丁目広場","addr":"弦巻2-15-1","lat":35.6413,"lng":139.6606,"has_bar":false,"equipment":["腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"てんとうむし広場","addr":"太子堂2-2-1","lat":35.6508,"lng":139.6675,"has_bar":false,"equipment":["腹筋ベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"桜丘5-36遊び場","addr":"桜丘5-36-1","lat":35.6359,"lng":139.654,"has_bar":true,"equipment":["大人用鉄棒×2","腹筋ベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"赤松公園","addr":"赤堤4-10-1","lat":35.6439,"lng":139.6455,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"うめとぴあ公園","addr":"松原6-37-1","lat":35.6474,"lng":139.6409,"has_bar":false,"equipment":["ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"大原GOGO公園","addr":"大原1-55-6","lat":35.6594,"lng":139.6557,"has_bar":false,"equipment":["ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"北沢公園","addr":"北沢3-4-1","lat":35.6638,"lng":139.6625,"has_bar":false,"equipment":["背伸ばしベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"代沢せせらぎ公園","addr":"代沢4-36-2","lat":35.6565,"lng":139.6628,"has_bar":false,"equipment":["背伸ばしベンチ×2"],"source":"setagaya_official","city":"世田谷区"},{"name":"桜上水のびのび公園","addr":"桜上水3-8-1","lat":35.6547,"lng":139.6468,"has_bar":false,"equipment":["ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"松原公園","addr":"松原5-35-1","lat":35.6482,"lng":139.6402,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"玉川野毛町公園","addr":"野毛1-25-1","lat":35.6178,"lng":139.6407,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","ぶらさがり健康器×1","腹筋ベンチ×1","ひねり健康器×5"],"source":"setagaya_official","city":"世田谷区"},{"name":"二子玉川公園","addr":"玉川1-16-1","lat":35.6133,"lng":139.6272,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","腹筋ベンチ×1","ひねり健康器×3"],"source":"setagaya_official","city":"世田谷区"},{"name":"上用賀公園","addr":"上用賀4-32-3","lat":35.6267,"lng":139.6532,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"上用賀三丁目公園","addr":"上用賀3-6-1","lat":35.6299,"lng":139.6484,"has_bar":false,"equipment":["背伸ばしベンチ×1","腹筋ベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"新町南公園","addr":"新町2-21-1","lat":35.6256,"lng":139.6446,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"玉川台公園","addr":"玉川台2-18-2","lat":35.6249,"lng":139.6383,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"玉川中町公園","addr":"中町5-19-1","lat":35.6213,"lng":139.6427,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"野毛二丁目さくら公園","addr":"野毛2-30-2","lat":35.6166,"lng":139.6379,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"深沢坂上公園","addr":"深沢5-2-1","lat":35.6283,"lng":139.65,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"深沢公園","addr":"深沢3-13-1","lat":35.6318,"lng":139.6529,"has_bar":false,"equipment":["腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"深沢四丁目公園","addr":"深沢4-21-1","lat":35.6296,"lng":139.6514,"has_bar":false,"equipment":["背伸ばしベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"二子玉川東公園","addr":"玉川1-15-2","lat":35.614,"lng":139.6292,"has_bar":false,"equipment":["背伸ばしベンチ×2"],"source":"setagaya_official","city":"世田谷区"},{"name":"谷川緑道","addr":"玉川3-24","lat":35.6161,"lng":139.6335,"has_bar":true,"equipment":["大人用鉄棒×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"宇奈根龍王公園","addr":"宇奈根2-2-1","lat":35.5998,"lng":139.5993,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","ひねり健康器×3"],"source":"setagaya_official","city":"世田谷区"},{"name":"宇奈根東部記念公園","addr":"宇奈根1-42-1","lat":35.6012,"lng":139.601,"has_bar":false,"equipment":["背伸ばしベンチ×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"奥沢公園","addr":"奥沢1-19-1","lat":35.6193,"lng":139.6752,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"東玉川公園","addr":"東玉川1-32-1","lat":35.6147,"lng":139.6774,"has_bar":false,"equipment":[],"source":"setagaya_official","city":"世田谷区"},{"name":"深沢西公園","addr":"深沢8-15-1","lat":35.6255,"lng":139.6565,"has_bar":false,"equipment":[],"source":"setagaya_official","city":"世田谷区"},{"name":"大蔵運動公園","addr":"大蔵4-6-1","lat":35.6246,"lng":139.5968,"has_bar":true,"equipment":["ぶらさがり健康器×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"山野公園","addr":"砧6-10-1","lat":35.6327,"lng":139.6162,"has_bar":false,"equipment":["背伸ばしベンチ×1","腹筋ベンチ×1","ひねり健康器×4"],"source":"setagaya_official","city":"世田谷区"},{"name":"塚戸公園","addr":"祖師谷6-20-1","lat":35.6441,"lng":139.6066,"has_bar":true,"equipment":["大人用鉄棒×1","ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"希望丘公園","addr":"船橋7-9-1","lat":35.654,"lng":139.6047,"has_bar":true,"equipment":["ぶらさがり健康器×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"希望丘北公園","addr":"千歳台4-29-1","lat":35.6514,"lng":139.5999,"has_bar":false,"equipment":["背伸ばしベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"喜多見公園","addr":"喜多見2-10-4","lat":35.6291,"lng":139.5849,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"喜多見東記念公園","addr":"喜多見3-3-1","lat":35.6302,"lng":139.5869,"has_bar":false,"equipment":["背伸ばしベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"鎌田前耕地公園","addr":"岡本2-10-1","lat":35.6182,"lng":139.5988,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","腹筋ベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"笠森公園","addr":"千歳台1-4-1","lat":35.6522,"lng":139.6114,"has_bar":true,"equipment":["大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"千歳台六丁目公園","addr":"千歳台6-16-1","lat":35.6481,"lng":139.5998,"has_bar":false,"equipment":["腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"堂ヶ谷戸公園","addr":"鎌田3-32-1","lat":35.6255,"lng":139.5915,"has_bar":false,"equipment":["腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"みやっぱら公園","addr":"喜多見4-27-2","lat":35.627,"lng":139.5834,"has_bar":false,"equipment":["背伸ばしベンチ×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"葭根公園","addr":"船橋6-21-1","lat":35.6506,"lng":139.6058,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"野川緑道（きたみふれあい広場）","addr":"喜多見9-25","lat":35.6249,"lng":139.5808,"has_bar":false,"equipment":["背伸ばしベンチ×1","腹筋ベンチ×1","ひねり健康器×4"],"source":"setagaya_official","city":"世田谷区"},{"name":"上北沢きんもくせい広場","addr":"上北沢5-48-1","lat":35.6631,"lng":139.6338,"has_bar":true,"equipment":["背伸ばしベンチ×1","大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"上北沢公園","addr":"上北沢2-1-1","lat":35.6656,"lng":139.6361,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"上祖師谷三丁目公園","addr":"上祖師谷3-16-1","lat":35.6548,"lng":139.6052,"has_bar":true,"equipment":["大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"烏山公園","addr":"北烏山1-20-1","lat":35.6658,"lng":139.604,"has_bar":true,"equipment":["ぶらさがり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"北烏山二丁目公園","addr":"北烏山2-10-1","lat":35.6688,"lng":139.6051,"has_bar":false,"equipment":["背伸ばしベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"給田公園","addr":"給田1-14-1","lat":35.662,"lng":139.6136,"has_bar":true,"equipment":["大人用鉄棒×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"給田水無公園","addr":"給田4-28-2","lat":35.6582,"lng":139.6095,"has_bar":false,"equipment":["背伸ばしベンチ×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"八幡山公園","addr":"八幡山1-27-2","lat":35.662,"lng":139.6201,"has_bar":false,"equipment":["背伸ばしベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"八幡山西公園","addr":"八幡山3-18-2","lat":35.6591,"lng":139.6175,"has_bar":false,"equipment":["背伸ばしベンチ×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"将軍池広場","addr":"上北沢2-1-1","lat":35.6659,"lng":139.6351,"has_bar":true,"equipment":["大人用鉄棒×1","ひねり健康器×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"八幡山はなもも広場","addr":"八幡山1-13-1","lat":35.6626,"lng":139.6213,"has_bar":false,"equipment":["背伸ばしベンチ×1","腹筋ベンチ×1"],"source":"setagaya_official","city":"世田谷区"},{"name":"富士見公園","addr":"川崎区富士見1-26","lat":35.5303,"lng":139.7013,"has_bar":true,"equipment":["ぶら下がり器","ツイストスツール","腹筋ベンチ","背伸ばしベンチ","前屈運動"],"source":"kawasaki_official","city":"川崎市"},{"name":"四谷ゆめ公園","addr":"川崎区四谷下町15-18","lat":35.5271,"lng":139.7052,"has_bar":true,"equipment":["ぶら下がり器","ツイストスツール","腹筋ベンチ","背伸ばしベンチ","懸垂平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"南河原公園","addr":"幸区都町74-26","lat":35.5449,"lng":139.6821,"has_bar":true,"equipment":["ツイストボード","ツイストスツール","背伸ばしベンチ","懸垂平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"さいわいふるさと公園","addr":"幸区新川崎75","lat":35.5587,"lng":139.6724,"has_bar":true,"equipment":["ぶら下がり器","ツイストスツール","背伸ばしベンチ","懸垂平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"塚越3丁目さくら公園","addr":"幸区塚越3-406-15","lat":35.5508,"lng":139.6802,"has_bar":false,"equipment":["腹筋ベンチ","スプリングバー","背伸ばしベンチ","脇ストレッチベンチ","平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"御幸公園","addr":"幸区東古市場13","lat":35.5441,"lng":139.6777,"has_bar":false,"equipment":["複合器具","とび石","ボートこぎ"],"source":"kawasaki_official","city":"川崎市"},{"name":"等々力緑地","addr":"中原区等々力1-1","lat":35.5794,"lng":139.6536,"has_bar":true,"equipment":["腹筋ベンチ","背伸ばしベンチ","懸垂平行棒","平均台"],"source":"kawasaki_official","city":"川崎市"},{"name":"中丸子まるっこ公園","addr":"中原区中丸子13-45","lat":35.5779,"lng":139.6618,"has_bar":true,"equipment":["ツイストボード","背伸ばしベンチ","懸垂平行棒","平均台"],"source":"kawasaki_official","city":"川崎市"},{"name":"梶ヶ谷第1公園","addr":"高津区梶ヶ谷2-10","lat":35.5892,"lng":139.6233,"has_bar":true,"equipment":["ツイストボード","腹筋ベンチ","背伸ばしベンチ","懸垂平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"橘公園","addr":"高津区子母口565","lat":35.584,"lng":139.6148,"has_bar":false,"equipment":["ツイストボード","腹筋ベンチ","背伸ばしベンチ"],"source":"kawasaki_official","city":"川崎市"},{"name":"末長公園","addr":"高津区末長2-15-7","lat":35.5931,"lng":139.6321,"has_bar":false,"equipment":["腹筋ベンチ","背伸ばしベンチ","ツイストツール"],"source":"kawasaki_official","city":"川崎市"},{"name":"千年三笠公園","addr":"高津区千年1199-1","lat":35.5768,"lng":139.6102,"has_bar":false,"equipment":["ストレッチベンチ"],"source":"kawasaki_official","city":"川崎市"},{"name":"千年前田公園","addr":"高津区千年922","lat":35.5751,"lng":139.6089,"has_bar":false,"equipment":["腹筋ベンチ"],"source":"kawasaki_official","city":"川崎市"},{"name":"久末後谷公園","addr":"高津区久末336-14","lat":35.5698,"lng":139.6031,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり器"],"source":"kawasaki_official","city":"川崎市"},{"name":"北見方2丁目公園","addr":"高津区北見方2-260-9","lat":35.5862,"lng":139.6198,"has_bar":false,"equipment":["腹筋ベンチ","背伸ばしベンチ"],"source":"kawasaki_official","city":"川崎市"},{"name":"久地の里公園","addr":"高津区久地3-200-15","lat":35.5721,"lng":139.6054,"has_bar":true,"equipment":["腹筋ベンチ","懸垂平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"宇奈根まちかど公園","addr":"高津区宇奈根637-14","lat":35.5842,"lng":139.5972,"has_bar":true,"equipment":["腹筋ベンチ","ぶら下がり器"],"source":"kawasaki_official","city":"川崎市"},{"name":"東有馬植木の里公園","addr":"宮前区東有馬5-31-8","lat":35.5762,"lng":139.5832,"has_bar":true,"equipment":["ぶら下がり器"],"source":"kawasaki_official","city":"川崎市"},{"name":"野川宮の前公園","addr":"宮前区野川484","lat":35.5881,"lng":139.5913,"has_bar":true,"equipment":["ぶら下がり器","背伸ばしベンチ"],"source":"kawasaki_official","city":"川崎市"},{"name":"稲田公園","addr":"多摩区菅稲田堤2-9-1","lat":35.6021,"lng":139.5682,"has_bar":true,"equipment":["ぶら下がり器","ツイストボード","腹筋ベンチ","平均台"],"source":"kawasaki_official","city":"川崎市"},{"name":"長尾こども公園","addr":"多摩区長尾6-12","lat":35.6089,"lng":139.5601,"has_bar":true,"equipment":["ぶら下がり器","ツイストボード","腹筋ベンチ","背伸ばしベンチ"],"source":"kawasaki_official","city":"川崎市"},{"name":"菅仙谷こども公園","addr":"多摩区菅仙谷3-19-2","lat":35.6043,"lng":139.5649,"has_bar":true,"equipment":["ぶら下がり器"],"source":"kawasaki_official","city":"川崎市"},{"name":"中野島石河原公園","addr":"多摩区中野島5-2","lat":35.6102,"lng":139.5734,"has_bar":true,"equipment":["ぶら下がり器","ツイストバー","平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"中野島中河原公園","addr":"多摩区中野島5-2","lat":35.6098,"lng":139.5721,"has_bar":true,"equipment":["懸垂平行棒"],"source":"kawasaki_official","city":"川崎市"},{"name":"王禅寺ふるさと公園","addr":"麻生区王禅寺528-1","lat":35.6012,"lng":139.5321,"has_bar":false,"equipment":["腹筋ベンチ","平均台"],"source":"kawasaki_official","city":"川崎市"},{"name":"上麻生山口公園","addr":"麻生区上麻生3-2-3","lat":35.6098,"lng":139.5412,"has_bar":false,"equipment":["腹筋ベンチ","平均台"],"source":"kawasaki_official","city":"川崎市"},{"name":"城山公園","addr":"稲城市向陽台4-6","lat":35.6382,"lng":139.4981,"has_bar":false,"equipment":["ストレッチ系×3","バランス系×1"],"source":"inagi_official","city":"稲城市"},{"name":"若葉台公園","addr":"稲城市若葉台1-19-1","lat":35.6401,"lng":139.4934,"has_bar":true,"equipment":["ストレッチ系×3","パワー系×1"],"source":"inagi_official","city":"稲城市"},{"name":"大丸公園","addr":"稲城市大丸1097","lat":35.6219,"lng":139.4891,"has_bar":true,"equipment":["パワー系×4"],"source":"inagi_official","city":"稲城市"},{"name":"平尾近隣公園","addr":"稲城市平尾3-7-20","lat":35.6341,"lng":139.5012,"has_bar":false,"equipment":["ストレッチ系×2","バランス系×1"],"source":"inagi_official","city":"稲城市"},{"name":"東長沼七曲見晴児童公園","addr":"稲城市東長沼3116","lat":35.6298,"lng":139.5102,"has_bar":false,"equipment":["ストレッチ系×1"],"source":"inagi_official","city":"稲城市"},{"name":"松葉公園","addr":"稲城市矢野口1884","lat":35.6261,"lng":139.5189,"has_bar":false,"equipment":["ストレッチ系×2"],"source":"inagi_official","city":"稲城市"},{"name":"卵の広場公園","addr":"稲城市百村2117-9","lat":35.6352,"lng":139.4871,"has_bar":true,"equipment":["ストレッチ系×1","パワー系×1"],"source":"inagi_official","city":"稲城市"},{"name":"ひつじさん公園","addr":"稲城市向陽台6-14","lat":35.6418,"lng":139.4952,"has_bar":true,"equipment":["パワー系×2"],"source":"inagi_official","city":"稲城市"},{"name":"砂見公園","addr":"稲城市矢野口2284-17","lat":35.6249,"lng":139.5201,"has_bar":true,"equipment":["ストレッチ系×2","パワー系×1"],"source":"inagi_official","city":"稲城市"},{"name":"もぐらさん公園","addr":"稲城市向陽台2-4-73","lat":35.6371,"lng":139.4963,"has_bar":true,"equipment":["ストレッチ系×1","パワー系×1"],"source":"inagi_official","city":"稲城市"},{"name":"寺谷津公園","addr":"稲城市平尾4-49-1","lat":35.6329,"lng":139.5021,"has_bar":false,"equipment":["ストレッチ系×1"],"source":"inagi_official","city":"稲城市"},{"name":"大丸げんき公園","addr":"稲城市大丸593-13","lat":35.6231,"lng":139.4902,"has_bar":false,"equipment":["ストレッチ系×1"],"source":"inagi_official","city":"稲城市"},{"name":"稲城北緑地公園","addr":"稲城市東長沼2996","lat":35.6312,"lng":139.5091,"has_bar":true,"equipment":["ストレッチ系×2","パワー系×1"],"source":"inagi_official","city":"稲城市"},{"name":"若葉公園","addr":"新宿区若葉3-4","lat":35.6847,"lng":139.7243,"has_bar":false,"equipment":["背のばしベンチ","グルグル肩回旋","足首ストレッチャー"],"city":"新宿区","source":"shinjuku_official"},{"name":"新宿公園","addr":"新宿区新宿2-9","lat":35.6884,"lng":139.7072,"has_bar":false,"equipment":["脇ストレッチベンチ","背のばし","サイクル"],"city":"新宿区","source":"shinjuku_official"},{"name":"みなみもと町公園","addr":"新宿区南元町20","lat":35.6858,"lng":139.7239,"has_bar":false,"equipment":["ストレッチポスト","平行棒","平均台","ジャンプタッチ"],"city":"新宿区","source":"shinjuku_official"},{"name":"津の守坂児童遊園","addr":"新宿区四谷坂町11","lat":35.6872,"lng":139.7268,"has_bar":true,"equipment":["腰背伸展器","腰捻器","多効能鍛錬器","歩行練習歩道"],"city":"新宿区","source":"shinjuku_official"},{"name":"みょうが坂児童遊園","addr":"新宿区四谷4-23","lat":35.6841,"lng":139.7271,"has_bar":true,"equipment":["ぶら下がり"],"city":"新宿区","source":"shinjuku_official"},{"name":"白銀公園","addr":"新宿区白銀町3","lat":35.7018,"lng":139.7352,"has_bar":true,"equipment":["背のばしベンチ","腰捻器","グルグル肩回旋","足首ストレッチャー","多効能鍛錬器"],"city":"新宿区","source":"shinjuku_official"},{"name":"新小川公園","addr":"新宿区新小川町3","lat":35.7021,"lng":139.7341,"has_bar":true,"equipment":["背のばしベンチ","伸腰器","腹筋ベンチ","スプリングバー"],"city":"新宿区","source":"shinjuku_official"},{"name":"牛込弁天公園","addr":"新宿区弁天町84","lat":35.7033,"lng":139.7298,"has_bar":true,"equipment":["背のばしベンチ","じわじわ前屈","スプリングバー"],"city":"新宿区","source":"shinjuku_official"},{"name":"鶴巻南公園","addr":"新宿区早稲田町78","lat":35.7063,"lng":139.7282,"has_bar":true,"equipment":["背のばしベンチ","じわじわ前屈","腹筋ベンチ","スプリングバー","多効能鍛錬器","健康歩道"],"city":"新宿区","source":"shinjuku_official"},{"name":"富久さくら公園","addr":"新宿区富久町21","lat":35.6962,"lng":139.7162,"has_bar":false,"equipment":["腰ひねり","肩回し","踏み台昇降"],"city":"新宿区","source":"shinjuku_official"},{"name":"東大久保公園","addr":"新宿区新宿6-14","lat":35.6941,"lng":139.7051,"has_bar":true,"equipment":["腰背伸展器","多効能鍛錬器"],"city":"新宿区","source":"shinjuku_official"},{"name":"大久保北公園","addr":"新宿区大久保2-28","lat":35.7002,"lng":139.7008,"has_bar":false,"equipment":["背のばしステーション","脚のばしステーション"],"city":"新宿区","source":"shinjuku_official"},{"name":"百人町ふれあい公園","addr":"新宿区百人町3-28","lat":35.7018,"lng":139.6991,"has_bar":true,"equipment":["背のばしベンチ","足首ストレッチャー","スプリングバー"],"city":"新宿区","source":"shinjuku_official"},{"name":"百二公園","addr":"新宿区百人町2-24","lat":35.7009,"lng":139.6998,"has_bar":true,"equipment":["よりどりジムぶらぼー"],"city":"新宿区","source":"shinjuku_official"},{"name":"みずき児童遊園","addr":"新宿区西早稲田2-12","lat":35.7083,"lng":139.7182,"has_bar":false,"equipment":["ねじねじ"],"city":"新宿区","source":"shinjuku_official"},{"name":"小滝公園","addr":"新宿区高田馬場3-46","lat":35.7121,"lng":139.7031,"has_bar":true,"equipment":["じわじわ前屈","ストレッチフープ","ウデタテボード","スプリングバー"],"city":"新宿区","source":"shinjuku_official"},{"name":"高田馬場公園","addr":"新宿区高田馬場4-22","lat":35.7132,"lng":139.7012,"has_bar":true,"equipment":["ツイストボード","ローリングステップ","サイクルパワー","パラレルハンガー"],"city":"新宿区","source":"shinjuku_official"},{"name":"おとめ山公園","addr":"新宿区下落合2-10","lat":35.7201,"lng":139.7021,"has_bar":true,"equipment":["三連ツイスト","前屈ベンチ","背のばしベンチ","ぶら下がり"],"city":"新宿区","source":"shinjuku_official"},{"name":"落合中央公園","addr":"新宿区上落合1-2","lat":35.7198,"lng":139.6981,"has_bar":true,"equipment":["腰背伸展器","ツイスト","スイスイ屈伸","腹筋台","平行棒","よりどりジムぶらぼー"],"city":"新宿区","source":"shinjuku_official"},{"name":"かば公園","addr":"新宿区中落合2-16","lat":35.7181,"lng":139.6951,"has_bar":true,"equipment":["背のばしベンチ","ツイスト","ぶら下がり"],"city":"新宿区","source":"shinjuku_official"},{"name":"落合公園","addr":"新宿区中井1-14","lat":35.7174,"lng":139.6921,"has_bar":true,"equipment":["背のばしベンチ","腹筋ベンチ","懸垂器具"],"city":"新宿区","source":"shinjuku_official"},{"name":"西落合公園","addr":"新宿区西落合2-19","lat":35.7188,"lng":139.6892,"has_bar":true,"equipment":["背のばしベンチ","じわじわ前屈","ストレッチフープ","ウデタテボード","けんすいバー"],"city":"新宿区","source":"shinjuku_official"},{"name":"葛ヶ谷公園","addr":"新宿区西落合2-1","lat":35.7195,"lng":139.6901,"has_bar":true,"equipment":["パネルタッチ（前屈）","ハングバー（ぶら下がり）"],"city":"新宿区","source":"shinjuku_official"},{"name":"ひばり児童遊園","addr":"新宿区西落合3-17","lat":35.7201,"lng":139.6882,"has_bar":true,"equipment":["よりどりジムぶらぼー"],"city":"新宿区","source":"shinjuku_official"},{"name":"神田上水公園","addr":"新宿区北新宿4-37","lat":35.7082,"lng":139.6921,"has_bar":true,"equipment":["背のばしベンチ","じわじわ前屈","ユッタリステップ","ウデタテボード","懸垂平行棒","スプリングバー"],"city":"新宿区","source":"shinjuku_official"},{"name":"大東橋公園","addr":"新宿区北新宿4-32","lat":35.7071,"lng":139.6931,"has_bar":true,"equipment":["ぐるぐる","腰背伸展器","ねじねじ","腹筋ベンチ","ぶらりんポール"],"city":"新宿区","source":"shinjuku_official"},{"name":"柏木どんぐり公園","addr":"新宿区北新宿2-19","lat":35.7051,"lng":139.6961,"has_bar":false,"equipment":["背のばしベンチ"],"city":"新宿区","source":"shinjuku_official"},{"name":"なるこ児童遊園","addr":"新宿区西新宿8-15","lat":35.6991,"lng":139.6872,"has_bar":true,"equipment":["よりどりジムぶらぼー"],"city":"新宿区","source":"shinjuku_official"},{"name":"新宿中央公園","addr":"新宿区西新宿2-11","lat":35.6938,"lng":139.6921,"has_bar":true,"equipment":["ツイストボード","グルグル肩回旋","背のばしチェア","腕立て","スイスイ屈伸","よりどりジムぶらぼー","パラレルハンガー"],"city":"新宿区","source":"shinjuku_official"},{"name":"西町公園","addr":"台東区東上野2-23-3","lat":35.7098,"lng":139.7781,"has_bar":true,"equipment":["ぶら下がり棒"],"city":"台東区","source":"taito_official"},{"name":"精華公園","addr":"台東区蔵前4-15-9","lat":35.7052,"lng":139.7881,"has_bar":true,"equipment":["ぶら下がり棒","腹筋ベンチ"],"city":"台東区","source":"taito_official"},{"name":"松葉公園","addr":"台東区松が谷1-12-6","lat":35.7118,"lng":139.7921,"has_bar":true,"equipment":["ぶら下がり棒"],"city":"台東区","source":"taito_official"},{"name":"御徒町公園","addr":"台東区台東4-13-3","lat":35.7091,"lng":139.7741,"has_bar":true,"equipment":["ぶら下がり棒"],"city":"台東区","source":"taito_official"},{"name":"隅田公園 山谷堀広場","addr":"台東区浅草7-1","lat":35.7182,"lng":139.8021,"has_bar":true,"equipment":["ぶら下がり棒","腰ひねり","階段昇降","足つぼ刺激"],"city":"台東区","source":"taito_official"},{"name":"橋場公園","addr":"台東区橋場2-19-7","lat":35.7201,"lng":139.8041,"has_bar":true,"equipment":["ぶら下がり棒","腰ひねり"],"city":"台東区","source":"taito_official"},{"name":"蔵前公園","addr":"台東区蔵前2-1","lat":35.7061,"lng":139.7891,"has_bar":true,"equipment":["ぶら下がり棒"],"city":"台東区","source":"taito_official"},{"name":"隅田公園 遊具広場","addr":"台東区花川戸2-1","lat":35.7151,"lng":139.8011,"has_bar":false,"equipment":["ストレッチフープ（脇腹伸ばし）"],"city":"台東区","source":"taito_official"},{"name":"山谷堀公園","addr":"台東区東浅草1-4-9","lat":35.7181,"lng":139.8001,"has_bar":false,"equipment":["足腰を鍛える健康遊具4種"],"city":"台東区","source":"taito_official"},{"name":"浅川スポーツ公園","addr":"日野市万願寺5-3","lat":35.6692,"lng":139.3821,"has_bar":false,"equipment":["背伸ばしベンチ","腹筋ベンチ","前屈"],"city":"日野市","source":"hino_official"},{"name":"旭が丘中央公園","addr":"日野市旭が丘5-1-1","lat":35.6751,"lng":139.3912,"has_bar":true,"equipment":["背伸ばしベンチ","腹筋ベンチ","スプリングバー","ユッタリステップ","ソロソロ平均台","ウデタテボード","足上げストレッチ","スイスイ屈伸","ワクワクステップ"],"city":"日野市","source":"hino_official"},{"name":"駒形公園","addr":"日野市川辺堀之内","lat":35.6621,"lng":139.3761,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下り","足上げストレッチ"],"city":"日野市","source":"hino_official"},{"name":"精進場公園","addr":"日野市三沢340-3","lat":35.6581,"lng":139.3711,"has_bar":false,"equipment":["背伸ばしベンチ"],"city":"日野市","source":"hino_official"},{"name":"たちばな公園","addr":"日野市平山3-43-1","lat":35.6501,"lng":139.3951,"has_bar":false,"equipment":["ツイスト"],"city":"日野市","source":"hino_official"},{"name":"まつり塚公園","addr":"日野市富士町1-35","lat":35.6711,"lng":139.3891,"has_bar":false,"equipment":["背伸ばしベンチ","腹筋ベンチ"],"city":"日野市","source":"hino_official"},{"name":"新井水車公園","addr":"日野市新井2-20-1","lat":35.6641,"lng":139.3821,"has_bar":false,"equipment":["背伸ばしベンチ"],"city":"日野市","source":"hino_official"},{"name":"一里塚公園","addr":"日野市日野台5-2-20","lat":35.6731,"lng":139.3941,"has_bar":false,"equipment":["ツイストボード"],"city":"日野市","source":"hino_official"},{"name":"落川河原公園","addr":"日野市落川2203","lat":35.6441,"lng":139.3781,"has_bar":true,"equipment":["腹筋ベンチ","ぶら下り"],"city":"日野市","source":"hino_official"},{"name":"河内公園","addr":"日野市百草2015","lat":35.6391,"lng":139.3851,"has_bar":true,"equipment":["ぶら下り"],"city":"日野市","source":"hino_official"},{"name":"多摩平御料の森公園","addr":"日野市多摩平6-20-4","lat":35.6771,"lng":139.4001,"has_bar":false,"equipment":["背伸ばしベンチ"],"city":"日野市","source":"hino_official"},{"name":"出口公園","addr":"日野市平山5-39","lat":35.6481,"lng":139.3971,"has_bar":false,"equipment":["腹筋ベンチ"],"city":"日野市","source":"hino_official"},{"name":"豊田電車区公園","addr":"日野市東平山3-26-23","lat":35.6681,"lng":139.4051,"has_bar":false,"equipment":["背伸ばしベンチ"],"city":"日野市","source":"hino_official"},{"name":"東豊田公園","addr":"日野市東豊田1-33-26","lat":35.6611,"lng":139.4031,"has_bar":false,"equipment":["複合（前屈・垂直跳び・身長計・ウォールラダー・階段昇降・ストレッチボード・足つぼデッキ・上半身ひねり）"],"city":"日野市","source":"hino_official"},{"name":"南平大坂公園","addr":"日野市南平4-19-25","lat":35.6421,"lng":139.3931,"has_bar":false,"equipment":["背伸ばしベンチ","腹筋ベンチ"],"city":"日野市","source":"hino_official"},{"name":"森町公園","addr":"日野市日野本町4-8-12","lat":35.6721,"lng":139.4001,"has_bar":true,"equipment":["ぶら下り"],"city":"日野市","source":"hino_official"},{"name":"四ツ谷前公園","addr":"日野市栄町1-32-1","lat":35.6701,"lng":139.3971,"has_bar":false,"equipment":["腹筋ベンチ","マッサージベンチ"],"city":"日野市","source":"hino_official"},{"name":"七ツ塚公園","addr":"日野市新町5-20-1","lat":35.6651,"lng":139.3861,"has_bar":false,"equipment":["足踏みステップ","足上げストレッチ","平均台"],"city":"日野市","source":"hino_official"},{"name":"入谷中央公園","addr":"足立区入谷4-16-1","lat":35.7881,"lng":139.8001,"has_bar":true,"equipment":["ぶら下がり運動","腹筋ベンチ","背中つぼ押しベンチ"],"city":"足立区","source":"adachi_official"},{"name":"入谷中郷南恐竜公園","addr":"足立区入谷5-12-1","lat":35.7871,"lng":139.7981,"has_bar":true,"equipment":["ぶら下がり運動","ひねり運動","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"令和伊興本町公園","addr":"足立区伊興本町2-13-4","lat":35.8001,"lng":139.8021,"has_bar":false,"equipment":["昇降運動","前屈台","ストレッチ運動"],"city":"足立区","source":"adachi_official"},{"name":"伊興四丁目公園","addr":"足立区伊興4-19-14","lat":35.7991,"lng":139.8011,"has_bar":true,"equipment":["ぶら下がり運動","昇降運動","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"江北公園B地区","addr":"足立区鹿浜5-10-1","lat":35.7831,"lng":139.7861,"has_bar":false,"equipment":["昇降運動","平均台（手すり付）","ひねり運動"],"city":"足立区","source":"adachi_official"},{"name":"上沼田東公園","addr":"足立区江北6-10-1","lat":35.7821,"lng":139.7851,"has_bar":true,"equipment":["ぶら下がり運動","昇降運動","ひねり運動"],"city":"足立区","source":"adachi_official"},{"name":"諏訪木西公園","addr":"足立区西新井4-35-1","lat":35.7911,"lng":139.7931,"has_bar":true,"equipment":["ぶら下がり運動（高鉄棒）","腹筋ベンチ","前屈ベンチ"],"city":"足立区","source":"adachi_official"},{"name":"新西新井公園","addr":"足立区西新井5-17-1","lat":35.7901,"lng":139.7921,"has_bar":true,"equipment":["ぶら下がり運動","ひねり運動","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"栗六公園","addr":"足立区六月3-10-1","lat":35.7961,"lng":139.7981,"has_bar":true,"equipment":["ぶら下がり運動","腹筋ベンチ","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"保木間公園","addr":"足立区竹の塚3-8-1","lat":35.7821,"lng":139.8041,"has_bar":true,"equipment":["ぶら下がり運動","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"島六ふれあい公園","addr":"足立区六月1-7-1","lat":35.7951,"lng":139.7971,"has_bar":true,"equipment":["ひねり運動","背伸ばしベンチ","腕部の運動（懸垂のぼり）"],"city":"足立区","source":"adachi_official"},{"name":"江北平成公園","addr":"足立区江北4-16-1","lat":35.7811,"lng":139.7841,"has_bar":true,"equipment":["ぶら下がり運動","ストレッチベンチ","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"荒川右岸新田緑地","addr":"足立区新田3","lat":35.7661,"lng":139.7741,"has_bar":false,"equipment":["平行棒","腹筋台","平均台"],"city":"足立区","source":"adachi_official"},{"name":"新田さくら公園","addr":"足立区新田3-34-1","lat":35.7671,"lng":139.7751,"has_bar":true,"equipment":["ぶら下がり運動","前屈台","背中つぼ押しベンチ"],"city":"足立区","source":"adachi_official"},{"name":"小台公園","addr":"足立区小台2-2-19","lat":35.7591,"lng":139.7851,"has_bar":true,"equipment":["ぶら下がり運動","腹筋ベンチ","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"西新井さかえ公園","addr":"足立区西新井栄町1-19-1","lat":35.7791,"lng":139.7871,"has_bar":false,"equipment":["ひねり運動","昇降運動","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"総合スポーツセンター公園","addr":"足立区東保木間2-27-2","lat":35.7891,"lng":139.8081,"has_bar":true,"equipment":["ぶら下がり運動","ひねり運動","前屈台","平行棒"],"city":"足立区","source":"adachi_official"},{"name":"一ツ家第一公園","addr":"足立区一ツ家4-16-1","lat":35.7801,"lng":139.8071,"has_bar":true,"equipment":["ぶら下がり運動","腹筋ベンチ","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"五反野コミュニティ公園","addr":"足立区西綾瀬2-1-18","lat":35.7701,"lng":139.8031,"has_bar":true,"equipment":["ぶら下がり運動","ひねり運動","腹筋ベンチ","棒飛びこし"],"city":"足立区","source":"adachi_official"},{"name":"北三谷公園","addr":"足立区東和2-13-8","lat":35.7761,"lng":139.8051,"has_bar":true,"equipment":["ぶら下がり運動","ひねり運動","背伸ばしベンチ"],"city":"足立区","source":"adachi_official"},{"name":"荒川千住新橋緑地 虹の広場","addr":"足立区千住5","lat":35.7481,"lng":139.8011,"has_bar":false,"equipment":["平行棒","ひねり運動","鞍馬ベンチ"],"city":"足立区","source":"adachi_official"},{"name":"千住スポーツ公園","addr":"足立区千住緑町2-1-1","lat":35.7491,"lng":139.8021,"has_bar":true,"equipment":["ぶら下がり運動","平行棒","昇降運動","平均台"],"city":"足立区","source":"adachi_official"},{"name":"小豆沢公園","addr":"板橋区小豆沢3-1-1","lat":35.7701,"lng":139.7001,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり","上体ひねり","足のばし"],"city":"板橋区","source":"itabashi_official"},{"name":"板橋一丁目電車の見える公園","addr":"板橋区板橋1-57-5","lat":35.7531,"lng":139.7121,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"大谷口公園","addr":"板橋区大谷口1-4-7","lat":35.7451,"lng":139.6971,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり","上体ひねり","バランス運動","昇降運動"],"city":"板橋区","source":"itabashi_official"},{"name":"大谷口児童遊園","addr":"板橋区大谷口北町21-2","lat":35.7461,"lng":139.6981,"has_bar":true,"equipment":["懸垂運動ぶら下がり","上体ひねり"],"city":"板橋区","source":"itabashi_official"},{"name":"大谷口二丁目児童遊園","addr":"板橋区大谷口2-63-5","lat":35.7441,"lng":139.6961,"has_bar":true,"equipment":["せのばしベンチ","足のばし","懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"加賀第二公園","addr":"板橋区加賀1-16-1","lat":35.7571,"lng":139.7051,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり","上体ひねり"],"city":"板橋区","source":"itabashi_official"},{"name":"石神井川緑道（緑橋付近）","addr":"板橋区加賀2-14","lat":35.7581,"lng":139.7061,"has_bar":true,"equipment":["せのばしベンチ","あんばベンチ","懸垂運動ぶら下がり","上体ひねり","前屈運動"],"city":"板橋区","source":"itabashi_official"},{"name":"常盤台一丁目児童遊園","addr":"板橋区常盤台1-28-19","lat":35.7581,"lng":139.6921,"has_bar":false,"equipment":["せのばしベンチ"],"city":"板橋区","source":"itabashi_official"},{"name":"常盤台北口公園","addr":"板橋区常盤台2-20-20","lat":35.7591,"lng":139.6931,"has_bar":false,"equipment":["せのばしベンチ"],"city":"板橋区","source":"itabashi_official"},{"name":"中台公園","addr":"板橋区中台3-9-3","lat":35.7701,"lng":139.6941,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"東板橋公園","addr":"板橋区板橋3-50-1","lat":35.7551,"lng":139.7131,"has_bar":false,"equipment":["せのばしベンチ","腹筋運動","上体ひねり","昇降運動"],"city":"板橋区","source":"itabashi_official"},{"name":"東山はたけ公園","addr":"板橋区東山町10-2","lat":35.7471,"lng":139.6951,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり","ジャンプ運動"],"city":"板橋区","source":"itabashi_official"},{"name":"前野公園","addr":"板橋区前野町5-1-1","lat":35.7721,"lng":139.6961,"has_bar":true,"equipment":["懸垂運動ぶら下がり","上体ひねり"],"city":"板橋区","source":"itabashi_official"},{"name":"見次公園","addr":"板橋区前野町4-59-1","lat":35.7711,"lng":139.6951,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"南ときわ台公園","addr":"板橋区南常盤台2-8-6","lat":35.7561,"lng":139.6901,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり","前屈運動"],"city":"板橋区","source":"itabashi_official"},{"name":"宮本公園","addr":"板橋区宮本町38-12","lat":35.7541,"lng":139.7101,"has_bar":true,"equipment":["せのばしベンチ","あんばベンチ","懸垂運動ぶら下がり","下半身ストレッチ","上体ひねり"],"city":"板橋区","source":"itabashi_official"},{"name":"谷端川児童遊園（JR寄り）","addr":"板橋区板橋1-1","lat":35.7521,"lng":139.7111,"has_bar":false,"equipment":["せのばしベンチ","腕立て運動","ジャンプ運動"],"city":"板橋区","source":"itabashi_official"},{"name":"若木第二公園","addr":"板橋区若木2-14-8","lat":35.7681,"lng":139.6881,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"赤塚六丁目ふれあい公園","addr":"板橋区赤塚6-21-5","lat":35.7811,"lng":139.6741,"has_bar":false,"equipment":["せのばしベンチ","腹筋ベンチ","あんばベンチ"],"city":"板橋区","source":"itabashi_official"},{"name":"坂下三丁目緑の広場","addr":"板橋区坂下3-9","lat":35.7641,"lng":139.6871,"has_bar":true,"equipment":["あんば運動","懸垂運動ぶら下がり","雲梯（大人用）"],"city":"板橋区","source":"itabashi_official"},{"name":"志村公園","addr":"板橋区坂下1-5-18","lat":35.7621,"lng":139.6851,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"城北公園","addr":"板橋区坂下2-19-1","lat":35.7631,"lng":139.6861,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"しらさぎ公園","addr":"板橋区新河岸2-10-2","lat":35.7761,"lng":139.6811,"has_bar":true,"equipment":["せのばし","懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"新河岸東公園","addr":"板橋区舟渡1-10-1","lat":35.7791,"lng":139.6831,"has_bar":false,"equipment":["せのばしベンチ","せのばし","あんば運動","足つぼ"],"city":"板橋区","source":"itabashi_official"},{"name":"出井川緑道（東坂下）","addr":"板橋区東坂下1-19","lat":35.7651,"lng":139.6881,"has_bar":true,"equipment":["懸垂運動ぶら下がり","上体ひねり","昇降運動"],"city":"板橋区","source":"itabashi_official"},{"name":"徳丸一丁目公園","addr":"板橋区徳丸1-35-1","lat":35.7831,"lng":139.6781,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり","上半身ひねり","前屈運動","肩回転運動"],"city":"板橋区","source":"itabashi_official"},{"name":"徳丸第二公園","addr":"板橋区徳丸2-8-5","lat":35.7841,"lng":139.6791,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"徳丸本町公園","addr":"板橋区徳丸4-20-10","lat":35.7861,"lng":139.6811,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"成増北第一公園","addr":"板橋区成増5-19-1","lat":35.7731,"lng":139.6611,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"西台三本けやき広場","addr":"板橋区西台1-11-1","lat":35.7771,"lng":139.6791,"has_bar":true,"equipment":["せのばしベンチ","懸垂運動ぶら下がり","健康ランニング","足つぼ"],"city":"板橋区","source":"itabashi_official"},{"name":"蓮根三丁目公園","addr":"板橋区蓮根3-15-4","lat":35.7741,"lng":139.6851,"has_bar":true,"equipment":["懸垂運動ぶら下がり"],"city":"板橋区","source":"itabashi_official"},{"name":"舟渡三丁目公園","addr":"板橋区舟渡3-19-9","lat":35.7801,"lng":139.6841,"has_bar":true,"equipment":["腕立て運動","懸垂運動ぶら下がり","自転車運動"],"city":"板橋区","source":"itabashi_official"},{"name":"舟渡水辺公園","addr":"板橋区舟渡4-4-1","lat":35.7811,"lng":139.6851,"has_bar":true,"equipment":["せのばし","懸垂運動ぶら下がり","上体ひねり","肩回転運動","足つぼ"],"city":"板橋区","source":"itabashi_official"},{"name":"谷戸イチョウ公園","addr":"西東京市谷戸町2-12","lat":35.7341,"lng":139.5381,"has_bar":true,"equipment":["ぶら下がり"],"city":"西東京市","source":"nishitokyo_official"},{"name":"芝久保三丁目ふれあい公園","addr":"西東京市芝久保町3-19","lat":35.7281,"lng":139.5321,"has_bar":false,"equipment":["準備体操","背筋伸ばし","昇降ステップ","わき腹のばし","アームコースター"],"city":"西東京市","source":"nishitokyo_official"},{"name":"芝久保五丁目第4公園","addr":"西東京市芝久保町5-6","lat":35.7261,"lng":139.5301,"has_bar":true,"equipment":["ぶら下がり"],"city":"西東京市","source":"nishitokyo_official"},{"name":"芝久保五丁目第5公園","addr":"西東京市芝久保町5-2","lat":35.7251,"lng":139.5291,"has_bar":true,"equipment":["ぶら下がり"],"city":"西東京市","source":"nishitokyo_official"},{"name":"向台四丁目第4公園","addr":"西東京市向台町4-20","lat":35.7311,"lng":139.5361,"has_bar":false,"equipment":["背伸ばしベンチ"],"city":"西東京市","source":"nishitokyo_official"},{"name":"おおぞら公園","addr":"西東京市新町3-12","lat":35.7321,"lng":139.5371,"has_bar":false,"equipment":["背伸ばしベンチ","へいこう棒"],"city":"西東京市","source":"nishitokyo_official"},{"name":"しじゅうから公園","addr":"西東京市柳沢1-14","lat":35.7291,"lng":139.5421,"has_bar":false,"equipment":["腹筋ベンチ","背のばしベンチ","上体ひねり"],"city":"西東京市","source":"nishitokyo_official"},{"name":"柳沢五丁目第1公園","addr":"西東京市柳沢5-8","lat":35.7271,"lng":139.5451,"has_bar":false,"equipment":["上体ひねりチェア","腹筋ベンチ","背のばしベンチ","うまとび"],"city":"西東京市","source":"nishitokyo_official"},{"name":"保谷二丁目児童遊園","addr":"西東京市保谷町2-13","lat":35.7331,"lng":139.5501,"has_bar":true,"equipment":["ぶらさがり","腹筋ベンチ"],"city":"西東京市","source":"nishitokyo_official"},{"name":"ひばりが丘北三丁目第1公園","addr":"西東京市ひばりが丘北3-2","lat":35.7391,"lng":139.5461,"has_bar":true,"equipment":["スプリングバー","ゆったりステップ","背伸ばしベンチ"],"city":"西東京市","source":"nishitokyo_official"},{"name":"北宮ノ脇公園","addr":"西東京市北町5-4","lat":35.7411,"lng":139.5481,"has_bar":true,"equipment":["フットストレッチ","上体ひねり","へいこう棒","背のばしベンチ","ぶらさがり"],"city":"西東京市","source":"nishitokyo_official"},{"name":"下保谷森林公園","addr":"西東京市下保谷3-12","lat":35.7371,"lng":139.5531,"has_bar":true,"equipment":["ぶらさがり","上体ひねり","背のばしベンチ","フットストレッチ"],"city":"西東京市","source":"nishitokyo_official"},{"name":"ひばりが丘さくらの道公園","addr":"西東京市ひばりが丘3-2","lat":35.7381,"lng":139.5471,"has_bar":true,"equipment":["背伸ばしベンチ","ベンチストレッチ","ハイジャンプ","ハングバー","ツイストサークル","腹筋ベンチ","足つぼ"],"city":"西東京市","source":"nishitokyo_official"},{"name":"愛宕第2公園","addr":"多摩市愛宕2-59","lat":35.6381,"lng":139.4391,"has_bar":false,"equipment":["ステップ","ウォールラダー"],"city":"多摩市","source":"tama_official"},{"name":"大栗橋公園","addr":"多摩市関戸5-18-27","lat":35.6321,"lng":139.4461,"has_bar":false,"equipment":["のびのびポール","リフレッシュベンチ"],"city":"多摩市","source":"tama_official"},{"name":"落合南公園","addr":"多摩市落合3-30","lat":35.6391,"lng":139.4421,"has_bar":false,"equipment":["ベントステップ","ウォールラダー","シットアップ","ビームラン"],"city":"多摩市","source":"tama_official"},{"name":"貝取北公園","addr":"多摩市貝取2-1-1","lat":35.6351,"lng":139.4381,"has_bar":false,"equipment":["背のばしステーション","パネルラダーステーション","サイクルステーション","ステップバランス","脚のばしステーション"],"city":"多摩市","source":"tama_official"},{"name":"上之根公園","addr":"多摩市愛宕4-26","lat":35.6371,"lng":139.4411,"has_bar":false,"equipment":["ツイスト","ウォールラダー"],"city":"多摩市","source":"tama_official"},{"name":"乞田・貝取ふれあい広場公園","addr":"多摩市乞田810-2","lat":35.6341,"lng":139.4371,"has_bar":false,"equipment":["つまづかないうんどう","かいだんうんどう","全身のびのびうんどう","背中と腰をのばすうんどう","腕立て伏せうんどう","腹筋・背筋うんどう","ふらつかないうんどう","上腕うんどう"],"city":"多摩市","source":"tama_official"},{"name":"諏訪第5公園","addr":"多摩市諏訪4-29","lat":35.6401,"lng":139.4451,"has_bar":true,"equipment":["ハングバー","バックボウベンチ"],"city":"多摩市","source":"tama_official"},{"name":"多摩東公園","addr":"多摩市諏訪4-9","lat":35.6411,"lng":139.4461,"has_bar":false,"equipment":["ぶらぶらストレッチ","上体のばし","ふみいたストレッチ","コマ落とし"],"city":"多摩市","source":"tama_official"},{"name":"鶴牧西公園","addr":"多摩市鶴牧2-18","lat":35.6291,"lng":139.4331,"has_bar":true,"equipment":["ケンスイパワー","ストレッチスタンド","ハイジャンパー","クライムアップ","ハンガーリング","パラレルバー","ブリッチバランサー","フラットベンチ"],"city":"多摩市","source":"tama_official"},{"name":"豊ヶ丘南公園","addr":"多摩市豊ヶ丘5-12","lat":35.6311,"lng":139.4351,"has_bar":true,"equipment":["鉄棒運動","腕歩行運動","両足跳び運動","腕立て伏せ運動","腹筋・背筋運動"],"city":"多摩市","source":"tama_official"},{"name":"向ノ岡大橋公園","addr":"多摩市連光寺1-50-7","lat":35.6261,"lng":139.4291,"has_bar":false,"equipment":["腹筋ベンチ","とびあがり"],"city":"多摩市","source":"tama_official"},{"name":"百草三方の森緑地","addr":"多摩市和田1254-12","lat":35.6221,"lng":139.4251,"has_bar":true,"equipment":["ハングバー","ベンチストレッチ","バックボウベンチ"],"city":"多摩市","source":"tama_official"},{"name":"柏葉公園","addr":"横浜市中区","lat":35.4301,"lng":139.6451,"has_bar":true,"equipment":["ジワジワ前屈","ぶら下がり筋肉伸ばし","背伸ばしベンチ"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"扇町公園","addr":"横浜市中区","lat":35.4441,"lng":139.6381,"has_bar":true,"equipment":["ツイスト","ぶら下がり懸垂","背伸ばしベンチ"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"千歳公園","addr":"横浜市中区","lat":35.4421,"lng":139.6391,"has_bar":true,"equipment":["ツイスト","ぶら下がり懸垂","ペア懸垂","背伸ばしベンチ"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"本郷町ガス山公園","addr":"横浜市中区","lat":35.4361,"lng":139.6421,"has_bar":true,"equipment":["スプリングバー","ツイストボード","背伸ばしベンチ"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"牛坂下公園","addr":"横浜市中区","lat":35.4381,"lng":139.6441,"has_bar":false,"equipment":["背伸ばしベンチ"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"七曲公園","addr":"横浜市中区","lat":35.4311,"lng":139.6451,"has_bar":false,"equipment":["アスレチックベンチ","バックボウベンチ","ロッキングボード"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"池袋第二公園","addr":"横浜市中区","lat":35.4351,"lng":139.6431,"has_bar":true,"equipment":["コンビラムダ"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"本牧大鳥公園","addr":"横浜市中区","lat":35.4321,"lng":139.6461,"has_bar":false,"equipment":["背伸ばしベンチ"],"city":"横浜市中区","source":"yokohama_naka_official"},{"name":"せせらぎ公園","addr":"横浜市都筑区勝田南1-20","lat":35.5581,"lng":139.5881,"has_bar":true,"equipment":["ペア懸垂","平行棒","背伸ばし（木製）","前屈測定器"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"牛ケ谷公園","addr":"横浜市都筑区荏田南2-27","lat":35.5531,"lng":139.5831,"has_bar":true,"equipment":["腹筋背筋ベンチ","背伸ばしベンチ","背伸ばし・ぶらさがり","うんてい"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"牛久保西公園","addr":"横浜市都筑区牛久保西2-28","lat":35.5551,"lng":139.5851,"has_bar":true,"equipment":["腹筋台","背伸ばしベンチ","ぶらさがり平行棒"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"川和富士公園","addr":"横浜市都筑区富士見が丘20","lat":35.5601,"lng":139.5901,"has_bar":true,"equipment":["腹筋ベンチ","背伸ばしベンチ","パラレルハンガー","ツイストボード"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"佐江戸おちあい公園","addr":"横浜市都筑区佐江戸町25","lat":35.5561,"lng":139.5861,"has_bar":true,"equipment":["腹筋台","背伸ばしベンチ","ツイストサークル","平行棒","アームバー","スパイラルカウンター"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"神無公園","addr":"横浜市都筑区北山田3-22","lat":35.5621,"lng":139.5921,"has_bar":true,"equipment":["腹筋台","背伸ばしベンチ","パラレルハンガー","ツイスター","前屈台"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"早渕公園","addr":"横浜市都筑区早渕2-6","lat":35.5571,"lng":139.5871,"has_bar":false,"equipment":["腹筋台","背伸ばしベンチ","ツイストボード"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"池辺町中里公園","addr":"横浜市都筑区池辺町3427","lat":35.5641,"lng":139.5941,"has_bar":true,"equipment":["ぶらさがり","腰ひねり"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"牛久保西ひかりがおか公園","addr":"横浜市都筑区牛久保西4-12","lat":35.5541,"lng":139.5841,"has_bar":true,"equipment":["背伸ばしベンチ","ぶらさがり平行棒"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"荏田南さくら公園","addr":"横浜市都筑区荏田南2-26","lat":35.5521,"lng":139.5821,"has_bar":true,"equipment":["背伸ばしベンチ","スプリングバー"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"川向しものや公園","addr":"横浜市都筑区川向町1266","lat":35.5651,"lng":139.5951,"has_bar":true,"equipment":["腹筋台","ぶらさがり遊具","平行棒","馬飛び","背伸ばし遊具"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"川和影渕公園","addr":"横浜市都筑区川和町654-2","lat":35.5611,"lng":139.5911,"has_bar":true,"equipment":["腹筋台","背伸ばしベンチ","懸垂","アームバー","うんてい型"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"すみれが丘第四公園","addr":"横浜市都筑区すみれが丘10-13","lat":35.5501,"lng":139.5801,"has_bar":true,"equipment":["背伸ばしベンチ","ツイストボード","スプリングバー"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"中川ゆうひがおか公園","addr":"横浜市都筑区中川3-16","lat":35.5591,"lng":139.5891,"has_bar":true,"equipment":["腹筋背筋ベンチ","腰ひねりサークル","背伸ばし・ぶらさがり"],"city":"横浜市都筑区","source":"yokohama_tsuzuki_official"},{"name":"鍛冶ヶ谷南公園","addr":"横浜市港南区日野南","lat":35.3931,"lng":139.5981,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり懸垂"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"日野南公園","addr":"横浜市港南区日野南","lat":35.3921,"lng":139.5971,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり懸垂","上体ひねり","ステップ"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"日野町原第一公園","addr":"横浜市港南区日野南","lat":35.3911,"lng":139.5961,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり懸垂","上体ひねり"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"日の峰第一公園","addr":"横浜市港南区港南台","lat":35.3881,"lng":139.5941,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり懸垂","上体ひねり"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"野庭中央公園","addr":"横浜市港南区野庭町","lat":35.3851,"lng":139.5911,"has_bar":true,"equipment":["腹筋ベンチ","背伸ばしベンチ","ぶら下がりバー"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"四ッ切公園","addr":"横浜市港南区港南台","lat":35.3861,"lng":139.5921,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり懸垂","上体ひねり"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"港南台西公園","addr":"横浜市港南区港南台","lat":35.3871,"lng":139.5931,"has_bar":true,"equipment":["腹筋ベンチ","背伸ばしベンチ","スプリングバー","ストレッチフープ"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"港南台北公園","addr":"横浜市港南区港南台","lat":35.3891,"lng":139.5951,"has_bar":true,"equipment":["腹筋ベンチ","背伸ばしベンチ"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"日限山港南プラザ公園","addr":"横浜市港南区日限山","lat":35.3841,"lng":139.5901,"has_bar":true,"equipment":["ぶら下がり懸垂"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"西洗公園","addr":"横浜市港南区日限山","lat":35.3831,"lng":139.5891,"has_bar":true,"equipment":["ぶら下がり懸垂"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"東永谷二丁目公園","addr":"横浜市港南区東永谷","lat":35.3821,"lng":139.5881,"has_bar":true,"equipment":["ぶら下がり懸垂"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"日野御所ヶ谷公園","addr":"横浜市港南区日野","lat":35.3811,"lng":139.5871,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり懸垂"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"日野下根第三公園","addr":"横浜市港南区日野","lat":35.3801,"lng":139.5861,"has_bar":true,"equipment":["背伸ばしベンチ","ぶら下がり懸垂"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"笹下明ヶ沢公園","addr":"横浜市港南区笹下","lat":35.3971,"lng":139.6011,"has_bar":true,"equipment":["背伸ばしベンチ","ストレッチフープ","スプリングバー"],"city":"横浜市港南区","source":"yokohama_konan_official"},{"name":"港南ふれあい公園","addr":"横浜市港南区港南","lat":35.4001,"lng":139.6041,"has_bar":false,"equipment":["背伸ばしベンチ","背伸ばしポール","上体ひねり","あん馬ベンチ"],"city":"横浜市港南区","source":"yokohama_konan_official"}];
+
+
+
+// ===========================
+// 状態
+// ===========================
+let map, userMarker, userPos = null;
+let addMode = false;
+let pendingLatLng = null;
+let allMarkers = [];
+let userSpots = JSON.parse(localStorage.getItem('hang_user_spots_v2') || '[]');
+let searchedTiles = new Set();
+let selectedType = '鉄棒';
+
+// ===========================
+// カスタムアイコン
+// ===========================
+function makePin(color, emoji) {
+    return L.divIcon({
+        className: '',
+        html: `<div style="
+            position:relative;
+            width:36px;height:44px;
+        ">
+            <div style="
+                position:absolute;top:0;left:0;
+                width:36px;height:36px;
+                background:${color};
+                border-radius:50% 50% 50% 0;
+                transform:rotate(-45deg);
+                box-shadow:0 3px 10px rgba(0,0,0,0.25);
+                display:flex;align-items:center;justify-content:center;
+            "></div>
+            <span style="
+                position:absolute;top:6px;left:0;
+                width:36px;
+                text-align:center;
+                font-size:15px;
+                line-height:1;
+                z-index:1;
+            ">${emoji}</span>
+        </div>`,
+        iconSize: [36, 44],
+        iconAnchor: [18, 44],
+        popupAnchor: [0, -46]
+    });
+}
+
+const osmPin  = makePin('#FC4C02', '🏋️');
+const userPin = makePin('#27AE60', '⭐');
+const officialBarPin = makePin('#FC4C02', '🏋️');
+const officialPin    = makePin('#2980B9', '🏃');
+
+// ===========================
+// 初期化
+// ===========================
+window.onload = function() {
+    map = L.map('map', { zoomControl: false }).setView([35.681, 139.767], 14);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: 19
+    }).addTo(map);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // 地図移動で自動スキャン
+    let moveTimer;
+    map.on('moveend', () => {
+        clearTimeout(moveTimer);
+        moveTimer = setTimeout(() => {
+            if (map.getZoom() >= 13) {
+                const c = map.getCenter();
+                const key = `${Math.round(c.lat * 10)}_${Math.round(c.lng * 10)}`;
+                if (!searchedTiles.has(key)) {
+                    searchedTiles.add(key);
+                    fetchOSMSpots(c.lat, c.lng, false);
+                }
+            }
+        }, 900);
+    });
+
+    // タップで追加
+    map.on('click', e => {
+        if (!addMode) return;
+        pendingLatLng = e.latlng;
+        document.getElementById('modal-coords').innerText = `📍 ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+        document.getElementById('modal-overlay').classList.add('open');
+    });
+
+    // 公式データデータをロード
+    loadOfficialData();
+
+    // ユーザー登録スポット読み込み
+    userSpots.forEach(addUserMarker);
+    updateCount();
+
+    // GPS自動取得
+    locateMe();
+};
+
+// ===========================
+// 公式データデータ読み込み
+// ===========================
+let showBarOnly = false;
+
+function loadOfficialData() {
+    let added = 0;
+    ALL_PARKS.forEach(p => {
+        const id = `official_${p.name}`;
+        if (allMarkers.find(m => m.id === id)) return;
+
+        const spot = {
+            id, name: p.name, type: p.has_bar ? '🏋️ 鉄棒・懸垂器具あり' : '🏃 健康器具あり',
+            lat: p.lat, lng: p.lng,
+            addr: p.addr || '',
+            equipment: p.equipment,
+            has_bar: p.has_bar,
+            note: p.equipment.length > 0 ? p.equipment.join(' / ') : '',
+            source: 'official',
+            source_label: p.source_label || '公式データ',
+            city: p.city || ''
+        };
+
+        const icon = p.has_bar ? officialBarPin : officialPin;
+        const marker = L.marker([p.lat, p.lng], { icon }).addTo(map);
+        marker.bindPopup(() => buildPopup(spot));
+        allMarkers.push({ id, marker, source: 'official', has_bar: p.has_bar });
+        added++;
+    });
+    updateCount();
+    toast(`公式データ ${added}件を表示（13自治体）`);
+}
+
+function toggleBarFilter() {
+    showBarOnly = !showBarOnly;
+    const btn = document.getElementById('filter-btn');
+    allMarkers.forEach(m => {
+        if (m.source === 'official') {
+            if (showBarOnly && !m.has_bar) {
+                map.removeLayer(m.marker);
+            } else {
+                m.marker.addTo(map);
+            }
+        }
+    });
+    if (showBarOnly) {
+        btn.classList.remove('btn-secondary');
+        btn.classList.add('btn-primary');
+        btn.innerHTML = '<span class="btn-icon">🏋️</span> 鉄棒のみ表示中';
+        toast('鉄棒・懸垂器具がある公園のみ表示');
+    } else {
+        btn.classList.add('btn-secondary');
+        btn.classList.remove('btn-primary');
+        btn.innerHTML = '<span class="btn-icon">🏋️</span> 鉄棒のみ';
+        toast('全スポットを表示');
+    }
+}
+
+// ===========================
+// GPS
+// ===========================
+function locateMe() {
+    if (!navigator.geolocation) { toast('GPS非対応のブラウザです'); return; }
+    document.getElementById('gps-label').innerText = '取得中...';
+
+    navigator.geolocation.getCurrentPosition(pos => {
+        userPos = pos.coords;
+        const ll = [userPos.latitude, userPos.longitude];
+
+        document.getElementById('gps-dot').classList.add('active');
+        document.getElementById('gps-label').innerText = `±${Math.round(userPos.accuracy)}m`;
+
+        if (userMarker) {
+            userMarker.setLatLng(ll);
+        } else {
+            userMarker = L.circleMarker(ll, {
+                radius: 9,
+                color: 'white',
+                weight: 3,
+                fillColor: '#2980B9',
+                fillOpacity: 1,
+            }).addTo(map).bindPopup('<b>現在地</b>');
+        }
+
+        map.setView(ll, 15);
+        fetchOSMSpots(userPos.latitude, userPos.longitude, true);
+
+    }, err => {
+        document.getElementById('gps-label').innerText = '取得失敗';
+        toast('GPS取得に失敗。ブラウザの位置情報を許可してください。');
+    }, { enableHighAccuracy: true, timeout: 12000 });
+}
+
+// ===========================
+// Overpass スキャン
+// ===========================
+function searchNearby() {
+    const c = map.getCenter();
+    fetchOSMSpots(c.lat, c.lng, true);
+}
+
+function fetchOSMSpots(lat, lng, showFeedback) {
+    setProgress(20);
+    if (showFeedback) toast('周辺をスキャン中...');
+
+    const r = 1200;
+    const q = `[out:json][timeout:25];(
+        node["fitness_station"="horizontal_bar"](around:${r},${lat},${lng});
+        node["fitness_station"="pull-up"](around:${r},${lat},${lng});
+        node["leisure"="fitness_station"](around:${r},${lat},${lng});
+        node["sport"="fitness"](around:${r},${lat},${lng});
+        node["amenity"="exercise_point"](around:${r},${lat},${lng});
+        node["name"~"鉄棒|懸垂|チンニング|バー",i](around:${r},${lat},${lng});
+        way["leisure"="playground"](around:${r},${lat},${lng});
+        node["leisure"="playground"](around:${r},${lat},${lng});
+    );out center;`;
+
+    fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(q)
+    })
+    .then(r => r.json())
+    .then(data => {
+        setProgress(100);
+        setTimeout(() => setProgress(0), 500);
+        processOSM(data.elements, showFeedback);
+    })
+    .catch(() => {
+        setProgress(0);
+        if (showFeedback) toast('スキャン失敗。ネットワークを確認してください。');
+    });
+}
+
+function processOSM(elements, showFeedback) {
+    let added = 0;
+    elements.forEach(el => {
+        const id = `osm_${el.id}`;
+        if (allMarkers.find(m => m.id === id)) return;
+        const lat = el.lat || (el.center && el.center.lat);
+        const lng = el.lon || (el.center && el.center.lon);
+        if (!lat || !lng) return;
+
+        const tags = el.tags || {};
+        const name = tags.name || guessName(tags);
+        const type = guessType(tags);
+
+        const spot = { id, name, type, lat, lng, note: tags.description || '', source: 'osm' };
+        const marker = L.marker([lat, lng], { icon: osmPin }).addTo(map);
+        marker.bindPopup(() => buildPopup(spot));
+        allMarkers.push({ id, marker, source: 'osm' });
+        added++;
+    });
+
+    updateCount();
+    if (showFeedback) {
+        toast(added > 0 ? `${added}件のスポットを検出！` : 'このエリアにはOSMデータなし。手動で追加しよう！');
+    }
+}
+
+function guessName(tags) {
+    if (tags['fitness_station'] === 'horizontal_bar' || tags['fitness_station'] === 'pull-up') return '鉄棒・懸垂バー';
+    if (tags['leisure'] === 'fitness_station') return 'フィットネスステーション';
+    if (tags['leisure'] === 'playground') return '公園（遊具あり）';
+    return '運動スポット';
+}
+
+function guessType(tags) {
+    if (tags['fitness_station'] === 'horizontal_bar' || tags['fitness_station'] === 'pull-up') return '鉄棒・懸垂バー';
+    if (tags['leisure'] === 'fitness_station') return 'フィットネス器具';
+    if (tags['leisure'] === 'playground') return '公園（遊具確認推奨）';
+    return '運動施設';
+}
+
+// ===========================
+// ポップアップ
+// ===========================
+function buildPopup(spot) {
+    const distStr = userPos
+        ? `<div class="pop-dist">📍 ${Math.round(getDistance(userPos.latitude, userPos.longitude, spot.lat, spot.lng))}m先</div>` : '';
+    const delBtn = spot.source === 'user'
+        ? `<span class="pop-del" onclick="deleteUserSpot('${spot.id}')">削除する</span>` : '';
+    const noteStr = spot.note ? `<div class="pop-note">${spot.note}</div>` : '';
+    let tag, tagClass;
+    if (spot.source === 'official' || spot.source?.endsWith('_official') || spot.source_label) {
+        const sl = spot.source_label || spot.city || '公式データ';
+        tag = spot.has_bar ? `🏋️ ${sl}` : `🏃 ${sl}`;
+        tagClass = spot.has_bar ? 'osm' : 'user';
+    } else if (spot.source === 'osm') {
+        tag = 'OpenStreetMap'; tagClass = 'osm';
+    } else {
+        tag = '⭐ ユーザー登録'; tagClass = 'user';
+    }
+    const equipHtml = spot.equipment && spot.equipment.length > 0
+        ? `<div class="pop-equip">${spot.equipment.map(e => `<span class="equip-chip">${e}</span>`).join('')}</div>` : '';
+
+    return `<div class="pop-inner">
+        <span class="pop-tag ${tagClass}">${tag}</span>
+        <div class="pop-name">${spot.name}</div>
+        <div class="pop-type">${spot.addr || spot.type}</div>
+        ${distStr}${equipHtml}${noteStr}${delBtn}
+    </div>`;
+}
+
+// ===========================
+// 手動追加
+// ===========================
+function toggleAddMode() {
+    addMode = !addMode;
+    const btn = document.getElementById('add-btn');
+    const hint = document.getElementById('add-hint');
+    if (addMode) {
+        btn.classList.remove('btn-secondary');
+        btn.classList.add('btn-add-active');
+        btn.innerHTML = '<span class="btn-icon">✕</span> キャンセル';
+        hint.classList.add('visible');
+        map.getContainer().style.cursor = 'crosshair';
+    } else {
+        btn.classList.add('btn-secondary');
+        btn.classList.remove('btn-add-active');
+        btn.innerHTML = '<span class="btn-icon">＋</span> スポット追加';
+        hint.classList.remove('visible');
+        map.getContainer().style.cursor = '';
+    }
+}
+
+function selectChip(el) {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedType = el.dataset.val;
+}
+
+function saveManualSpot() {
+    if (!pendingLatLng) return;
+    const name = document.getElementById('m-name').value.trim() || '名称未設定スポット';
+    const note = document.getElementById('m-note').value.trim();
+
+    const spot = {
+        id: `user_${Date.now()}`,
+        name, type: selectedType, note,
+        lat: pendingLatLng.lat,
+        lng: pendingLatLng.lng,
+        source: 'user',
+        created: new Date().toISOString()
+    };
+
+    userSpots.push(spot);
+    localStorage.setItem('hang_user_spots_v2', JSON.stringify(userSpots));
+    addUserMarker(spot);
+    updateCount();
+    closeModal();
+    if (addMode) toggleAddMode();
+    toast(`「${name}」を登録しました ✓`);
+}
+
+function addUserMarker(spot) {
+    if (allMarkers.find(m => m.id === spot.id)) return;
+    const marker = L.marker([spot.lat, spot.lng], { icon: userPin }).addTo(map);
+    marker.bindPopup(() => buildPopup(spot));
+    allMarkers.push({ id: spot.id, marker, source: 'user' });
+}
+
+function deleteUserSpot(id) {
+    userSpots = userSpots.filter(s => s.id !== id);
+    localStorage.setItem('hang_user_spots_v2', JSON.stringify(userSpots));
+    const entry = allMarkers.find(m => m.id === id);
+    if (entry) map.removeLayer(entry.marker);
+    allMarkers = allMarkers.filter(m => m.id !== id);
+    updateCount();
+    map.closePopup();
+    toast('スポットを削除しました');
+}
+
+function closeModal() {
+    document.getElementById('modal-overlay').classList.remove('open');
+    document.getElementById('m-name').value = '';
+    document.getElementById('m-note').value = '';
+    pendingLatLng = null;
+}
+
+// ===========================
+// ユーティリティ
+// ===========================
+function getDistance(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function updateCount() { document.getElementById('cnt').innerText = allMarkers.length; }
+
+function setProgress(pct) { document.getElementById('progress-bar').style.width = pct + '%'; }
+
+let toastTimer;
+function toast(msg) {
+    const el = document.getElementById('toast');
+    el.innerText = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+</script>
+</body>
+</html>
